@@ -124,7 +124,7 @@ async function startServer() {
 
   app.get('/api/output/:filename', (req, res) => {
     const filename = path.basename(req.params.filename);
-    if (!['report.pdf', 'g_1.png', 'g_2.png'].includes(filename)) {
+    if (!['EDF_Real_Time_Scheduling_3CPUs_Report.pdf', 'g_1.png', 'g_2.png'].includes(filename)) {
       return res.status(404).json({ error: 'Artifact not found' });
     }
     const filePath = path.join(OUTPUT_DIR, filename);

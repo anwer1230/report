@@ -244,10 +244,10 @@ export const TerminalAndFiles: React.FC<TerminalAndFilesProps> = ({
                 Real 4-page A4 PDF compiled on disk at <span className="font-mono-tabular font-semibold">edf_project/{selectedFile}</span>
               </div>
               <a
-                href="/api/output/report.pdf?download=1"
+                href="/api/output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf?download=1"
                 className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors whitespace-nowrap"
               >
-                Download report.pdf
+                Download EDF_Real_Time_Scheduling_3CPUs_Report.pdf
               </a>
             </div>
           ) : fileLoading ? (

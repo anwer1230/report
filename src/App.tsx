@@ -190,7 +190,7 @@ export default function App() {
     }
   };
 
-  const pdfArtifact = artifacts.find((a) => a.name === 'report.pdf');
+  const pdfArtifact = artifacts.find((a) => a.name === 'EDF_Real_Time_Scheduling_3CPUs_Report.pdf');
   const g1Artifact = artifacts.find((a) => a.name === 'g_1.png');
   const g2Artifact = artifacts.find((a) => a.name === 'g_2.png');
 
@@ -777,15 +777,15 @@ export default function App() {
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900">
                 {isAr
-                  ? '4. التقرير الأكاديمي الكامل للتسليم (output/report.pdf)'
-                  : '4. Final Submission PDF Report (output/report.pdf)'}
+                  ? '4. التقرير الأكاديمي الكامل للتسليم (output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf)'
+                  : '4. Final Submission PDF Report (output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf)'}
               </h2>
               <p className="text-xs text-slate-500 mt-1 font-mono-tabular">
                 {pdfArtifact
                   ? isAr
-                    ? `output/report.pdf · ${pdfArtifact.sizeHuman} · 5 صفحات (المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، إعادة الجدولة + g_2، الخلاصة التنفيذية)`
-                    : `output/report.pdf · ${pdfArtifact.sizeHuman} · 5 pages (Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Reschedule + g_2, Executive Summary)`
-                  : 'output/report.pdf'}
+                    ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 5 صفحات (المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، إعادة الجدولة + g_2، الخلاصة التنفيذية)`
+                    : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 5 pages (Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Reschedule + g_2, Executive Summary)`
+                  : 'output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf'}
               </p>
             </div>
 
@@ -801,11 +801,11 @@ export default function App() {
                   <span>{isAr ? 'فتح في نافذة مستقلة' : 'Open PDF'}</span>
                 </a>
                 <a
-                  href={`/api/output/report.pdf?download=1`}
+                  href={`/api/output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf?download=1`}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isAr ? 'تنزيل report.pdf' : 'Download report.pdf'}</span>
+                  <span>{isAr ? 'تنزيل EDF_Real_Time_Scheduling_3CPUs_Report.pdf' : 'Download EDF_Real_Time_Scheduling_3CPUs_Report.pdf'}</span>
                 </a>
               </div>
             )}

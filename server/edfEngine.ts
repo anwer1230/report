@@ -276,7 +276,7 @@ function drawPdfTable(
   let cx = startX;
   doc.font('DejaVuBold').fontSize(9).fillColor('#FFFFFF');
   headers.forEach((h, i) => {
-    doc.text(String(h), cx + 4, y + 5, { width: colWidths[i] - 8, align: 'center' });
+    doc.text(String(h), cx + 4, y + 5, { width: colWidths[i] - 8, align: 'center', lineBreak: false });
     cx += colWidths[i];
   });
   doc.restore();
@@ -301,10 +301,12 @@ function drawPdfTable(
         fontName = 'DejaVuBold';
         color = valStr === 'OK' ? '#15803D' : '#B91C1C';
       }
-      doc.font(fontName).fontSize(8.5).fillColor(color);
+      const isIntervalsCol = cIdx === 1 && headers[1] === 'Intervals';
+      doc.font(fontName).fontSize(isIntervalsCol ? 8.5 : 8).fillColor(color);
       doc.text(valStr, cellX + 4, y + 5, {
         width: colWidths[cIdx] - 8,
-        align: cIdx === 1 && headers[1] === 'Intervals' ? 'left' : 'center',
+        align: isIntervalsCol || headers[cIdx] === 'Dispatch Note' ? 'left' : 'center',
+        lineBreak: isIntervalsCol || valStr.length > 44,
       });
       cellX += colWidths[cIdx];
     });
@@ -583,23 +585,33 @@ async function generatePdfReport(
         .text('5.2 Step-by-Step EDF Dispatch Trace (After Solution)', x0, y3);
       y3 += 18;
 
-      const traceRows = result.solution.trace.slice(0, 14).map((tr) => [
-        `t = ${tr.time}`,
-        tr.job,
-        tr.deadline,
-        `CPU ${tr.cpu}`,
-        `[${tr.start}-${tr.end}]`,
-        tr.ok ? 'OK' : 'MISSED',
-      ]);
+      const traceRows = result.solution.trace.slice(0, 14).map((tr) => {
+        const jobMeta = solMap.get(tr.job);
+        const origR = jobMeta ? jobMeta.r : tr.time;
+        const note =
+          origR < tr.time
+            ? `Ready at r=${origR}; started at t=${tr.time} (CPU ${tr.cpu} freed)`
+            : `Arrived & started immediately at t=${tr.time}`;
+        return [
+          `t = ${tr.time}`,
+          tr.job,
+          origR,
+          tr.deadline,
+          `CPU ${tr.cpu}`,
+          `[${tr.start}-${tr.end}]`,
+          note,
+          tr.ok ? 'OK' : 'MISSED',
+        ];
+      });
       drawPdfTable(
         doc,
-        ['Time', 'Job', 'Deadline (d)', 'Assigned CPU', 'Execution Interval', 'Status'],
+        ['Start', 'Job', 'r', 'd', 'CPU', 'Interval', 'Dispatch Note', 'Status'],
         traceRows,
-        [65, 65, 85, 95, 115, pageW - 425],
+        [44, 34, 30, 30, 46, 60, pageW - 288, 44],
         x0,
         y3,
         '#1E40AF',
-        5
+        7
       );
     }
 
@@ -820,7 +832,7 @@ export function listProjectFiles(): Array<{ name: string; relPath: string; sizeB
 }
 
 export function getOutputArtifacts(): ArtifactInfo[] {
-  const names = ['report.pdf', 'g_1.png', 'g_2.png'];
+  const names = ['EDF_Real_Time_Scheduling_3CPUs_Report.pdf', 'g_1.png', 'g_2.png'];
   const list: ArtifactInfo[] = [];
   for (const name of names) {
     const full = path.join(OUTPUT_DIR, name);
@@ -908,7 +920,9 @@ export async function executeRealEdfRun(req: RunRequest = {}): Promise<RunResult
 
   const g1Path = path.join(OUTPUT_DIR, 'g_1.png');
   const g2Path = path.join(OUTPUT_DIR, 'g_2.png');
-  const pdfPath = path.join(OUTPUT_DIR, 'report.pdf');
+  const pdfPath = path.join(OUTPUT_DIR, 'EDF_Real_Time_Scheduling_3CPUs_Report.pdf');
+  const legacyPdfPath = path.join(OUTPUT_DIR, 'report.pdf');
+  if (fs.existsSync(legacyPdfPath)) fs.unlinkSync(legacyPdfPath);
 
   const nowTs = () => new Date().toTimeString().slice(0, 8);
 
@@ -934,7 +948,7 @@ export async function executeRealEdfRun(req: RunRequest = {}): Promise<RunResult
   logs.push(`${nowTs()} | INFO    | Chart written: output/g_2.png (${formatBytes(fs.statSync(g2Path).size)})`);
 
   await generatePdfReport(pdfPath, g1Path, g2Path, pyResult);
-  logs.push(`${nowTs()} | INFO    | PDF written: output/report.pdf (${formatBytes(fs.statSync(pdfPath).size)})`);
+  logs.push(`${nowTs()} | INFO    | PDF written: output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf (${formatBytes(fs.statSync(pdfPath).size)})`);
 
   const durationMs = Date.now() - t0;
 
