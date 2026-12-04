@@ -782,7 +782,9 @@ export default function App() {
               </h2>
               <p className="text-xs text-slate-500 mt-1 font-mono-tabular">
                 {pdfArtifact
-                  ? `output/report.pdf · ${pdfArtifact.sizeHuman} · 4 pages (Problem & Proofs, Attempt 1, Solution & Gantt, Arabic RTL Summary)`
+                  ? isAr
+                    ? `output/report.pdf · ${pdfArtifact.sizeHuman} · 5 صفحات (المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، إعادة الجدولة + g_2، الخلاصة التنفيذية)`
+                    : `output/report.pdf · ${pdfArtifact.sizeHuman} · 5 pages (Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Reschedule + g_2, Executive Summary)`
                   : 'output/report.pdf'}
               </p>
             </div>
