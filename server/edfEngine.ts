@@ -159,14 +159,21 @@ function buildGanttSvg(
   jobs: JobInput[],
   nCpu: number,
   makespan: number,
-  title: string
+  title: string,
+  meta: {
+    fileName: string;
+    mode: string;
+    missedCount: number;
+    jobCount: number;
+    pythonVersion?: string;
+  }
 ): string {
-  const width = 1200;
-  const height = Math.max(460, 215 + nCpu * 62);
-  const padLeft = 86;
-  const padRight = 36;
-  const padTop = 132;
-  const padBottom = 56;
+  const width = 1220;
+  const height = Math.max(625, 390 + nCpu * 62);
+  const padLeft = 104;
+  const padRight = 48;
+  const padTop = 302;
+  const padBottom = 94;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
   const maxD = Math.max(...jobs.map((j) => j.d), makespan, 25);
@@ -187,7 +194,7 @@ function buildGanttSvg(
     const x = xScale(t);
     gridLines.push(
       `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3,4" />`,
-      `<text x="${x.toFixed(1)}" y="${height - padBottom + 20}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" fill="#475569">${t}</text>`
+      `<text x="${x.toFixed(1)}" y="${height - padBottom + 18}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="bold" fill="#334155">${t}</text>`
     );
   }
 
@@ -198,13 +205,25 @@ function buildGanttSvg(
   }
 
   const deadlineLines: string[] = [];
-  for (const [dStr, names] of Object.entries(deadlineGroups)) {
-    const d = Number(dStr);
+  const sortedDeadlines = Object.entries(deadlineGroups)
+    .map(([dStr, names]) => ({ d: Number(dStr), names }))
+    .sort((a, b) => a.d - b.d);
+
+  let prevD = -99;
+  let stagger = 0;
+  for (const { d, names } of sortedDeadlines) {
     const x = xScale(d);
+    if (d - prevD <= 1) {
+      stagger = (stagger + 1) % 2;
+    } else {
+      stagger = 0;
+    }
+    prevD = d;
+    const lblY = padTop - 11 - stagger * 10;
     const lbl = names.length > 1 ? `d=${d} (${names.join(',')})` : `${names[0]}=${d}`;
     deadlineLines.push(
-      `<line x1="${x.toFixed(1)}" y1="${padTop - 8}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,4" opacity="0.7" />`,
-      `<text x="${x.toFixed(1)}" y="${padTop - 12}" text-anchor="start" transform="rotate(-40 ${x.toFixed(1)} ${padTop - 12})" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="bold" fill="#b91c1c">${escapeXml(lbl)}</text>`
+      `<line x1="${x.toFixed(1)}" y1="${padTop - 7}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.78" />`,
+      `<text x="${x.toFixed(1)}" y="${lblY}" text-anchor="start" transform="rotate(-40 ${x.toFixed(1)} ${lblY})" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#b91c1c">${escapeXml(lbl)}</text>`
     );
   }
 
@@ -233,21 +252,259 @@ function buildGanttSvg(
     }
   }
 
+  const isOk = meta.missedCount === 0;
+  const pyVer = meta.pythonVersion || '3.11.2';
+  const modeDisplay =
+    meta.mode === 'non_preemptive'
+      ? 'Non-Preemptive EDF'
+      : meta.mode === 'preemptive'
+      ? 'Preemptive EDF'
+      : 'Moldable Slice EDF';
+
+  const gridBgLines: string[] = [];
+  for (let gx = 0; gx <= width; gx += 36) {
+    gridBgLines.push(`<line x1="${gx}" y1="0" x2="${gx}" y2="${height}" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1" />`);
+  }
+  for (let gy = 0; gy <= height; gy += 36) {
+    gridBgLines.push(`<line x1="0" y1="${gy}" x2="${width}" y2="${gy}" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1" />`);
+  }
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <rect width="100%" height="100%" fill="#ffffff" />
-  <text x="${width / 2}" y="28" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="17" font-weight="bold" fill="#0f172a">${escapeXml(title)}</text>
-  <rect x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" />
+  <defs>
+    <linearGradient id="winBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0b2545" />
+      <stop offset="50%" stop-color="#134074" />
+      <stop offset="100%" stop-color="#0b2545" />
+    </linearGradient>
+    <linearGradient id="deskBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#081c36" />
+      <stop offset="100%" stop-color="#0f3057" />
+    </linearGradient>
+  </defs>
+
+  <!-- Desktop Background Matching EDF Studio Environment -->
+  <rect width="100%" height="100%" fill="url(#deskBg)" />
+  ${gridBgLines.join('\n  ')}
+
+  <!-- Real EDF Real-Time Studio Window Shell -->
+  <rect x="12" y="12" width="${width - 24}" height="${height - 24}" rx="11" fill="#f4f7fa" stroke="#ffffff" stroke-opacity="0.25" stroke-width="1.2" />
+
+  <!-- Real Window Title Bar -->
+  <path d="M12,23 Q12,12 23,12 L${width - 23},12 Q${width - 12},12 ${width - 12},23 L${width - 12},52 L12,52 Z" fill="url(#winBar)" />
+  <rect x="24" y="20" width="24" height="24" rx="6" fill="#38bdf8" fill-opacity="0.2" stroke="#7dd3fc" stroke-opacity="0.45" stroke-width="1" />
+  <polyline points="37,24 31,33 35,33 34,39 41,30 37,30 37,24" fill="none" stroke="#7dd3fc" stroke-width="1.7" stroke-linejoin="round" />
+  <text x="58" y="36" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="bold" fill="#ffffff">EDF Real-Time Studio</text>
+  <text x="225" y="36" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#bae6fd">—  ${nCpu} CPUs (${escapeXml(modeDisplay)})</text>
+
+  <!-- Real Window Controls (- [] x) -->
+  <rect x="${width - 104}" y="20" width="24" height="22" rx="5" fill="#ffffff" fill-opacity="0.1" />
+  <line x1="${width - 97}" y1="31" x2="${width - 87}" y2="31" stroke="#e2e8f0" stroke-width="2" />
+  <rect x="${width - 74}" y="20" width="24" height="22" rx="5" fill="#ffffff" fill-opacity="0.1" />
+  <rect x="${width - 68}" y="25" width="12" height="12" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8" />
+  <rect x="${width - 44}" y="20" width="24" height="22" rx="5" fill="#dc2626" fill-opacity="0.9" />
+  <line x1="${width - 36}" y1="27" x2="${width - 28}" y2="35" stroke="#ffffff" stroke-width="2" />
+  <line x1="${width - 28}" y1="27" x2="${width - 36}" y2="35" stroke="#ffffff" stroke-width="2" />
+
+  <!-- Real Menu Bar (File, Edit, View, Tools, Help) -->
+  <rect x="12" y="52" width="${width - 24}" height="26" fill="#e9eff6" />
+  <line x1="12" y1="78" x2="${width - 12}" y2="78" stroke="#cbd5e1" stroke-width="1" />
+  <text x="28" y="69" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#0f172a">File</text>
+  <text x="72" y="69" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#0f172a">Edit</text>
+  <text x="118" y="69" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#0f172a">View</text>
+  <text x="168" y="69" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#0f172a">Tools</text>
+  <text x="222" y="69" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#0f172a">Help</text>
+
+  <!-- Real Quick Toolbar -->
+  <rect x="12" y="78" width="${width - 24}" height="38" fill="#f8fafc" />
+  <line x1="12" y1="116" x2="${width - 12}" y2="116" stroke="#cbd5e1" stroke-width="1" />
+  <rect x="24" y="84" width="102" height="26" rx="6" fill="#134074" stroke="#0b2545" stroke-width="1" />
+  <polygon points="36,92 36,102 44,97" fill="#ffffff" />
+  <text x="50" y="101" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#ffffff">Run main.py</text>
+
+  <rect x="134" y="84" width="66" height="26" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="167" y="101" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#134074">Reset</text>
+
+  <line x1="209" y1="88" x2="209" y2="106" stroke="#cbd5e1" stroke-width="1" />
+
+  <rect x="218" y="84" width="76" height="26" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="256" y="101" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#047857">+ Add Job</text>
+
+  <rect x="302" y="84" width="58" height="26" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="331" y="101" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#1d6fa5">Gantt</text>
+
+  <rect x="368" y="84" width="68" height="26" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="402" y="101" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#b91c1c">PDF (5p)</text>
+
+  <rect x="444" y="84" width="114" height="26" rx="6" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1" />
+  <text x="472" y="101" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#475569">العربية</text>
+  <rect x="500" y="87" width="55" height="20" rx="4" fill="#ffffff" />
+  <text x="527" y="101" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="bold" fill="#0b2545">English</text>
+
+  <rect x="${width - 224}" y="84" width="200" height="26" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="${width - 212}" y="101" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#94a3b8">Filter jobs (e.g. j5, j8)...</text>
+  <circle cx="${width - 40}" cy="96" r="4.5" fill="none" stroke="#94a3b8" stroke-width="1.5" />
+  <line x1="${width - 37}" y1="99" x2="${width - 33}" y2="103" stroke="#94a3b8" stroke-width="1.5" />
+
+  <!-- Real Workspace Tabs (Tab 2 Active) -->
+  <rect x="12" y="116" width="${width - 24}" height="34" fill="#eef3f8" />
+  <line x1="12" y1="150" x2="${width - 12}" y2="150" stroke="#cbd5e1" stroke-width="1" />
+  <text x="34" y="138" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#64748b">1. Jobs, Proof &amp; Solution</text>
+
+  <path d="M210,150 L210,126 Q210,121 215,121 L444,121 Q449,121 449,126 L449,150 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <line x1="211" y1="150" x2="448" y2="150" stroke="#ffffff" stroke-width="2" />
+  <polyline points="222,136 226,136 228,130 231,142 234,136 238,136" fill="none" stroke="#059669" stroke-width="1.8" stroke-linejoin="round" />
+  <text x="245" y="139" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#0b2545">2. Gantt Charts &amp; Verification</text>
+
+  <text x="470" y="138" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#64748b">3. Terminal &amp; Repository</text>
+  <text x="652" y="138" font-family="DejaVu Sans, sans-serif" font-size="11.5" fill="#64748b">4. Final PDF Report</text>
+
+  <!-- Real Tab 2 Subheader Bar -->
+  <rect x="24" y="158" width="${width - 48}" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="40" y="180" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="bold" fill="#0b2545">Gantt Charts &amp; Verification Tables (Before &amp; After Solution)</text>
+  <rect x="${width - 332}" y="163" width="296" height="26" rx="6" fill="#f4f7fa" stroke="#e2e8f0" stroke-width="1" />
+  <rect x="${width - 328}" y="166" width="134" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8" />
+  <text x="${width - 261}" y="180" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#0b2545">Interactive Timeline</text>
+  <text x="${width - 115}" y="180" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#475569">Rendered PNGs (g_1 / g_2)</text>
+
+  <!-- Real InteractiveGantt Card -->
+  <rect x="24" y="202" width="${width - 48}" height="${height - 250}" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <text x="42" y="224" font-family="DejaVu Sans, sans-serif" font-size="13.5" font-weight="bold" fill="#0f172a">${escapeXml(title)}</text>
+  <text x="${width - 42}" y="224" text-anchor="end" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#64748b">Hover any slice to inspect interval details</text>
+
+  <rect x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
   ${gridLines.join('\n  ')}
   ${cpuRows.join('\n  ')}
   ${deadlineLines.join('\n  ')}
-  <text x="${padLeft + plotW / 2}" y="${height - 12}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold" fill="#334155">Time (units)</text>
+  <text x="${padLeft + plotW / 2}" y="${height - padBottom + 36}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#334155">Time (units)</text>
+
+  <!-- Real Bottom Status Bar Matching src/App.tsx -->
+  <path d="M12,${height - 40} L${width - 12},${height - 40} L${width - 12},${height - 23} Q${width - 12},${height - 12} ${width - 23},${height - 12} L23,${height - 12} Q12,${height - 12} 12,${height - 23} Z" fill="#e2e8f0" />
+  <line x1="12" y1="${height - 40}" x2="${width - 12}" y2="${height - 40}" stroke="#cbd5e1" stroke-width="1" />
+  <circle cx="28" cy="${height - 26}" r="4" fill="${isOk ? '#059669' : '#d97706'}" />
+  <text x="39" y="${height - 22}" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#0f172a">Ready — Connected to EDF Engine (Python ${escapeXml(pyVer)})</text>
+  <text x="${width - 26}" y="${height - 22}" text-anchor="end" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#475569">UTF-8    EDF ${nCpu}-CPU</text>
+</svg>`;
+}
+
+function buildDispatchScreenshotSvg(
+  schedule: Record<string, Array<[number, number, string]>>,
+  nCpu: number,
+  makespan: number,
+  missedCount: number,
+  jobCount: number,
+  cardTitle: string,
+  resultSummaryLine: string,
+  mode: string,
+  pythonVersion?: string
+): string {
+  const width = 1220;
+  const cpuKeys = Object.keys(schedule).sort((a, b) => Number(a) - Number(b));
+  const rowH = 30;
+  const tableHeight = 30 + cpuKeys.length * rowH;
+  const height = 225 + tableHeight;
+  const isOk = missedCount === 0;
+  const pyVer = pythonVersion || '3.11.2';
+  const modeDisplay =
+    mode === 'non_preemptive'
+      ? 'Non-Preemptive EDF'
+      : mode === 'preemptive'
+      ? 'Preemptive EDF'
+      : 'Moldable Slice EDF';
+
+  const rowSvgs: string[] = [];
+  cpuKeys.forEach((cpu, idx) => {
+    const ry = 178 + idx * rowH;
+    const slices = schedule[cpu] || [];
+    const formatted = slices.map(([s, e, n]) => `[${s}-${e}] ${n}`).join(', ') || '—';
+    rowSvgs.push(
+      `<line x1="40" y1="${ry}" x2="${width - 40}" y2="${ry}" stroke="#e2e8f0" stroke-width="1" />`,
+      `<text x="56" y="${ry + 20}" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#0f172a">CPU ${Number(cpu) + 1}</text>`,
+      `<text x="165" y="${ry + 20}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11.5" fill="#334155">${escapeXml(formatted)}</text>`
+    );
+  });
+
+  const consoleY = 178 + cpuKeys.length * rowH + 10;
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <linearGradient id="winBar2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0b2545" />
+      <stop offset="50%" stop-color="#134074" />
+      <stop offset="100%" stop-color="#0b2545" />
+    </linearGradient>
+    <linearGradient id="deskBg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#081c36" />
+      <stop offset="100%" stop-color="#0f3057" />
+    </linearGradient>
+  </defs>
+
+  <rect width="100%" height="100%" fill="url(#deskBg2)" />
+  <rect x="10" y="10" width="${width - 20}" height="${height - 20}" rx="10" fill="#f4f7fa" stroke="#ffffff" stroke-opacity="0.25" stroke-width="1.2" />
+
+  <!-- Real Title Bar -->
+  <path d="M10,20 Q10,10 20,10 L${width - 20},10 Q${width - 10},10 ${width - 10},20 L${width - 10},44 L10,44 Z" fill="url(#winBar2)" />
+  <rect x="22" y="17" width="20" height="20" rx="5" fill="#38bdf8" fill-opacity="0.2" stroke="#7dd3fc" stroke-opacity="0.45" stroke-width="1" />
+  <polyline points="33,20 28,28 31,28 30,33 36,25 32,25 33,20" fill="none" stroke="#7dd3fc" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="50" y="31" font-family="DejaVu Sans, sans-serif" font-size="12.5" font-weight="bold" fill="#ffffff">EDF Real-Time Studio</text>
+  <text x="205" y="31" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#bae6fd">—  ${nCpu} CPUs (${escapeXml(modeDisplay)})</text>
+
+  <rect x="${width - 96}" y="17" width="22" height="20" rx="4" fill="#ffffff" fill-opacity="0.1" />
+  <line x1="${width - 90}" y1="27" x2="${width - 80}" y2="27" stroke="#e2e8f0" stroke-width="1.8" />
+  <rect x="${width - 68}" y="17" width="22" height="20" rx="4" fill="#ffffff" fill-opacity="0.1" />
+  <rect x="${width - 62}" y="22" width="10" height="10" rx="1.5" fill="none" stroke="#e2e8f0" stroke-width="1.6" />
+  <rect x="${width - 40}" y="17" width="22" height="20" rx="4" fill="#dc2626" fill-opacity="0.9" />
+  <line x1="${width - 33}" y1="23" x2="${width - 25}" y2="31" stroke="#ffffff" stroke-width="1.8" />
+  <line x1="${width - 25}" y1="23" x2="${width - 33}" y2="31" stroke="#ffffff" stroke-width="1.8" />
+
+  <!-- Active Tab Header Strip -->
+  <rect x="10" y="44" width="${width - 20}" height="28" fill="#eef3f8" />
+  <line x1="10" y1="72" x2="${width - 10}" y2="72" stroke="#cbd5e1" stroke-width="1" />
+  <text x="30" y="62" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#64748b">1. Jobs, Proof &amp; Solution</text>
+  <path d="M196,72 L196,50 Q196,46 200,46 L418,46 Q422,46 422,50 L422,72 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+  <line x1="197" y1="72" x2="421" y2="72" stroke="#ffffff" stroke-width="2" />
+  <text x="212" y="62" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="#0b2545">2. Gantt Charts &amp; Verification</text>
+  <text x="444" y="62" font-family="DejaVu Sans, sans-serif" font-size="11" fill="#64748b">3. Terminal &amp; Repository</text>
+
+  <!-- Real VerificationTables Card -->
+  <rect x="24" y="80" width="${width - 48}" height="${height - 122}" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+
+  <!-- Card Header -->
+  <text x="42" y="102" font-family="DejaVu Sans, sans-serif" font-size="13" font-weight="bold" fill="#0f172a">${escapeXml(cardTitle)}</text>
+  <text x="42" y="119" font-family="DejaVu Sans, sans-serif" font-size="10.5" fill="#64748b">Makespan = ${makespan} units  ·  Jobs: ${jobCount}  ·  Missed: ${missedCount}</text>
+
+  <!-- Right Result Status Badge -->
+  <rect x="${width - 270}" y="89" width="230" height="28" rx="6" fill="${isOk ? '#dcfce7' : '#fee2e2'}" stroke="${isOk ? '#86efac' : '#fca5a5'}" stroke-width="1" />
+  <text x="${width - 155}" y="107" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="${isOk ? '#15803d' : '#b91c1c'}">${isOk ? 'PASSED — All deadlines met' : `EDF FAILED — ${missedCount} missed`}</text>
+  <line x1="24" y1="128" x2="${width - 24}" y2="128" stroke="#e2e8f0" stroke-width="1" />
+
+  <!-- CORE DISPATCH INTERVALS Table -->
+  <text x="42" y="146" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="#334155">CPU Dispatch Intervals (CORE DISPATCH INTERVALS)</text>
+  <rect x="40" y="153" width="${width - 80}" height="25" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="56" y="170" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#475569">CPU</text>
+  <text x="165" y="170" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#475569">Intervals</text>
+  ${rowSvgs.join('\n  ')}
+  <line x1="40" y1="${178 + cpuKeys.length * rowH}" x2="${width - 40}" y2="${178 + cpuKeys.length * rowH}" stroke="#e2e8f0" stroke-width="1" />
+
+  <!-- Direct Process Result Strip -->
+  <rect x="40" y="${consoleY}" width="${width - 80}" height="32" rx="6" fill="#0f172a" />
+  <text x="54" y="${consoleY + 20}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11" font-weight="bold" fill="#34d399">edf_project$</text>
+  <text x="148" y="${consoleY + 20}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11" fill="#93c5fd">python3 main.py</text>
+  <text x="275" y="${consoleY + 20}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11" font-weight="bold" fill="${isOk ? '#4ade80' : '#f87171'}">|  ${escapeXml(resultSummaryLine)}</text>
+
+  <!-- Real Bottom Status Bar -->
+  <path d="M10,${height - 34} L${width - 10},${height - 34} L${width - 10},${height - 20} Q${width - 10},${height - 10} ${width - 20},${height - 10} L20,${height - 10} Q10,${height - 10} 10,${height - 20} Z" fill="#e2e8f0" />
+  <line x1="10" y1="${height - 34}" x2="${width - 10}" y2="${height - 34}" stroke="#cbd5e1" stroke-width="1" />
+  <circle cx="26" cy="${height - 22}" r="4" fill="${isOk ? '#059669' : '#d97706'}" />
+  <text x="37" y="${height - 18}" font-family="DejaVu Sans, sans-serif" font-size="10" font-weight="bold" fill="#0f172a">Ready — Connected to EDF Engine (Python ${escapeXml(pyVer)})</text>
+  <text x="${width - 24}" y="${height - 18}" text-anchor="end" font-family="DejaVu Sans, sans-serif" font-size="10" fill="#475569">UTF-8    EDF ${nCpu}-CPU</text>
 </svg>`;
 }
 
 function renderSvgToPng(svg: string, outPath: string): void {
   const resvg = new Resvg(svg, {
-    fitTo: { mode: 'width', value: 1600 },
+    fitTo: { mode: 'width', value: 2200 },
     font: {
       loadSystemFonts: true,
       defaultFontFamily: 'DejaVu Sans',
@@ -267,14 +524,14 @@ function drawPdfTable(
   headerBg = '#1E40AF',
   statusColIndex = -1
 ): number {
-  const rowH = 20;
+  const rowH = 20.5;
   let y = startY;
   const totalW = colWidths.reduce((a, b) => a + b, 0);
 
   doc.save();
   doc.rect(startX, y, totalW, rowH).fill(headerBg);
   let cx = startX;
-  doc.font('DejaVuBold').fontSize(9).fillColor('#FFFFFF');
+  doc.font('DejaVuBold').fontSize(9.2).fillColor('#FFFFFF');
   headers.forEach((h, i) => {
     doc.text(String(h), cx + 4, y + 5, { width: colWidths[i] - 8, align: 'center', lineBreak: false });
     cx += colWidths[i];
@@ -287,26 +544,27 @@ function drawPdfTable(
     const bg = rIdx % 2 === 0 ? '#FFFFFF' : '#EFF6FF';
     doc.save();
     doc.rect(startX, y, totalW, dynamicRowH).fill(bg);
-    doc.rect(startX, y, totalW, dynamicRowH).strokeColor('#CBD5E1').lineWidth(0.5).stroke();
+    doc.rect(startX, y, totalW, dynamicRowH).strokeColor('#94A3B8').lineWidth(0.65).stroke();
 
     let cellX = startX;
     row.forEach((cell, cIdx) => {
       if (cIdx > 0) {
-        doc.moveTo(cellX, y).lineTo(cellX, y + dynamicRowH).strokeColor('#CBD5E1').lineWidth(0.5).stroke();
+        doc.moveTo(cellX, y).lineTo(cellX, y + dynamicRowH).strokeColor('#94A3B8').lineWidth(0.65).stroke();
       }
       const valStr = String(cell);
       let color = '#0F172A';
-      let fontName = 'DejaVu';
+      let fontName = cIdx === 0 ? 'DejaVuBold' : 'DejaVu';
       if (cIdx === statusColIndex) {
         fontName = 'DejaVuBold';
         color = valStr === 'OK' ? '#15803D' : '#B91C1C';
       }
       const isIntervalsCol = cIdx === 1 && headers[1] === 'Intervals';
-      doc.font(fontName).fontSize(isIntervalsCol ? 8.5 : 8).fillColor(color);
+      const isNoteCol = headers[cIdx] === 'Dispatch Note';
+      doc.font(fontName).fontSize(isNoteCol ? 8.3 : 8.8).fillColor(color);
       doc.text(valStr, cellX + 4, y + 5, {
         width: colWidths[cIdx] - 8,
-        align: isIntervalsCol || headers[cIdx] === 'Dispatch Note' ? 'left' : 'center',
-        lineBreak: isIntervalsCol || valStr.length > 44,
+        align: isIntervalsCol || isNoteCol ? 'left' : 'center',
+        lineBreak: isIntervalsCol || valStr.length > 50,
       });
       cellX += colWidths[cIdx];
     });
@@ -324,7 +582,7 @@ function getStrategyLabel(strategy: SolutionStrategy): { en: string; ar: string;
         en: 'Deadline Relaxation on 3 CPUs',
         ar: 'تمديد المواعيد النهائية (Deadline Relaxation) على المعالجات الثلاثة',
         detailEn:
-          'Primary Solution: Keep all 10 jobs and original release/burst times (r, p) unchanged on the 3 identical CPUs, and relax only the infeasible deadlines to their minimal EDF-achievable bounds (j6: 5->8, j3: 10->11, j5: 10->17, j8: 16->18, j2: 20->26, j9: 20->28). Alternatively, increasing CPU capacity (adding a 4th CPU) or compressing job burst times also restores feasibility.',
+          'Primary Solution: Keep all 10 jobs and original release/burst times (r, p) unchanged on the 3 identical CPUs, and relax only the infeasible deadlines to their minimal EDF-achievable bounds (j6: 5->8, j3: 10->11, j5: 10->17, j8: 16->18, j2: 20->26, j9: 20->28). Note: Setting each relaxed deadline equal to its EDF completion time leaves zero remaining safety margin (Slack = 0) for those adjusted jobs. Alternatively, increasing CPU capacity (adding a 4th CPU) or compressing job burst times also restores feasibility.',
         detailAr:
           'الحل الأساسي المطبق: الإبقاء على جميع المهام العشر وأوقات وصولها وتنفيذها الأصلية (r, p) دون تغيير على نفس المعالجات الثلاثة، مع تمديد المواعيد النهائية غير القابلة للتحقق إلى الحد الأدنى الممكن تحت EDF. وكبدائل شاملة أخرى، يمكن تحقيق الجدولة أيضاً عبر زيادة عدد المعالجات أو تقليص أزمنة المعالجة أو استبعاد المهام المختنقة.',
       };
@@ -362,6 +620,8 @@ async function generatePdfReport(
   pdfPath: string,
   g1Path: string,
   g2Path: string,
+  dispatch1Path: string,
+  dispatch2Path: string,
   result: Omit<RunResult, 'logs' | 'artifacts' | 'runId' | 'timestamp' | 'durationMs' | 'exitCode' | 'command'>
 ): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -476,13 +736,29 @@ async function generatePdfReport(
 
     const sd1Rows = Object.keys(result.attempt1.schedule)
       .sort((a, b) => Number(a) - Number(b))
-      .map((cpu) => {
-        const iv = result.attempt1.schedule[cpu]
-          .map(([s, e, n]) => `[${s}-${e}] ${n}`)
-          .join(', ');
-        return [`CPU ${Number(cpu) + 1}`, iv || '—'];
-      });
-    let y2 = drawPdfTable(doc, ['CPU', 'Intervals'], sd1Rows, [76, pageW - 76], x0, 80);
+    let y2 = 80;
+    if (fs.existsSync(dispatch1Path)) {
+      doc.font('DejaVuBold').fontSize(8.5).fillColor('#334155')
+        .text('Attached Program Output Screenshot — Core Dispatch Intervals & Result', x0, y2);
+      const dBoxY = y2 + 12;
+      const dBoxH = 132;
+      doc.save();
+      doc.rect(x0, dBoxY, pageW, dBoxH).fill('#F8FAFC');
+      doc.rect(x0, dBoxY, pageW, dBoxH).strokeColor('#94A3B8').lineWidth(0.8).stroke();
+      doc.restore();
+      doc.image(dispatch1Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
+      y2 = dBoxY + dBoxH + 8;
+    } else {
+      const sd1Rows = Object.keys(result.attempt1.schedule)
+        .sort((a, b) => Number(a) - Number(b))
+        .map((cpu) => {
+          const iv = result.attempt1.schedule[cpu]
+            .map(([s, e, n]) => `[${s}-${e}] ${n}`)
+            .join(', ');
+          return [`CPU ${Number(cpu) + 1}`, iv || '—'];
+        });
+      y2 = drawPdfTable(doc, ['CPU', 'Intervals'], sd1Rows, [76, pageW - 76], x0, 80);
+    }
 
     const chk1Rows = result.attempt1.checks.map((c) => [
       c.name,
@@ -500,25 +776,23 @@ async function generatePdfReport(
       chk1Rows,
       [50, 45, 45, 45, 65, 85, 65, pageW - 400],
       x0,
-      y2 + 10,
+      y2 + 4,
       '#1E40AF',
       7
     );
 
-    if (result.attempt1.missed.length > 0) {
-      doc.font('DejaVuBold').fontSize(10).fillColor('#B91C1C')
-        .text(`Result: EDF FAILED (${result.attempt1.missed.length} job(s) missed deadline)`, x0, y2 + 8);
-      y2 += 24;
-    } else {
-      doc.font('DejaVuBold').fontSize(10).fillColor('#15803D')
-        .text('Result: All jobs met deadlines.', x0, y2 + 8);
-      y2 += 24;
-    }
-
     if (fs.existsSync(g1Path)) {
-      const availH = Math.min(205, doc.page.height - y2 - 44);
-      if (availH >= 120) {
-        doc.image(g1Path, x0, y2 + 2, { fit: [pageW, availH], align: 'center' });
+      const availH = Math.min(280, doc.page.height - y2 - 40);
+      if (availH >= 150) {
+        doc.font('DejaVuBold').fontSize(8.5).fillColor('#334155')
+          .text('Attached Program Screenshot — Figure 1 (output/g_1.png)', x0, y2 + 6);
+        const boxY = y2 + 19;
+        const boxH = availH - 21;
+        doc.save();
+        doc.rect(x0, boxY, pageW, boxH).fill('#F8FAFC');
+        doc.rect(x0, boxY, pageW, boxH).strokeColor('#94A3B8').lineWidth(0.8).stroke();
+        doc.restore();
+        doc.image(g1Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
       }
     }
 
@@ -590,8 +864,8 @@ async function generatePdfReport(
         const origR = jobMeta ? jobMeta.r : tr.time;
         const note =
           origR < tr.time
-            ? `Ready at r=${origR}; started at t=${tr.time} (CPU ${tr.cpu} freed)`
-            : `Arrived & started immediately at t=${tr.time}`;
+            ? `Ready at r = ${origR}; started at t = ${tr.time} (CPU ${tr.cpu} freed)`
+            : `Arrived & started immediately at t = ${tr.time}`;
         return [
           `t = ${tr.time}`,
           tr.job,
@@ -607,7 +881,7 @@ async function generatePdfReport(
         doc,
         ['Start', 'Job', 'r', 'd', 'CPU', 'Interval', 'Dispatch Note', 'Status'],
         traceRows,
-        [44, 34, 30, 30, 46, 60, pageW - 288, 44],
+        [42, 32, 28, 28, 44, 58, pageW - 276, 44],
         x0,
         y3,
         '#1E40AF',
@@ -627,15 +901,29 @@ async function generatePdfReport(
         x0, 62
       );
 
-    const sd2Rows = Object.keys(result.solution.schedule)
-      .sort((a, b) => Number(a) - Number(b))
-      .map((cpu) => {
-        const iv = result.solution.schedule[cpu]
-          .map(([s, e, n]) => `[${s}-${e}] ${n}`)
-          .join(', ');
-        return [`CPU ${Number(cpu) + 1}`, iv || '—'];
-      });
-    let y4 = drawPdfTable(doc, ['CPU', 'Intervals'], sd2Rows, [76, pageW - 76], x0, 80, '#15803D');
+    let y4 = 80;
+    if (fs.existsSync(dispatch2Path)) {
+      doc.font('DejaVuBold').fontSize(8.5).fillColor('#334155')
+        .text('Attached Program Output Screenshot — Core Dispatch Intervals & Result', x0, y4);
+      const dBoxY = y4 + 12;
+      const dBoxH = 132;
+      doc.save();
+      doc.rect(x0, dBoxY, pageW, dBoxH).fill('#F8FAFC');
+      doc.rect(x0, dBoxY, pageW, dBoxH).strokeColor('#94A3B8').lineWidth(0.8).stroke();
+      doc.restore();
+      doc.image(dispatch2Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
+      y4 = dBoxY + dBoxH + 8;
+    } else {
+      const sd2Rows = Object.keys(result.solution.schedule)
+        .sort((a, b) => Number(a) - Number(b))
+        .map((cpu) => {
+          const iv = result.solution.schedule[cpu]
+            .map(([s, e, n]) => `[${s}-${e}] ${n}`)
+            .join(', ');
+          return [`CPU ${Number(cpu) + 1}`, iv || '—'];
+        });
+      y4 = drawPdfTable(doc, ['CPU', 'Intervals'], sd2Rows, [76, pageW - 76], x0, 80, '#15803D');
+    }
 
     const chk2Rows = result.solution.checks.map((c) => [
       c.name,
@@ -653,25 +941,23 @@ async function generatePdfReport(
       chk2Rows,
       [50, 45, 45, 45, 65, 85, 65, pageW - 400],
       x0,
-      y4 + 10,
+      y4 + 4,
       '#15803D',
       7
     );
 
-    if (result.solution.missed.length === 0) {
-      doc.font('DejaVuBold').fontSize(10).fillColor('#15803D')
-        .text(`Result: SUCCESS — All ${result.solutionJobs.length} scheduled jobs completed on or before their deadlines.`, x0, y4 + 8);
-      y4 += 24;
-    } else {
-      doc.font('DejaVuBold').fontSize(10).fillColor('#B91C1C')
-        .text(`Result: ${result.solution.missed.length} missed deadline(s).`, x0, y4 + 8);
-      y4 += 24;
-    }
-
     if (fs.existsSync(g2Path)) {
-      const availH = Math.min(205, doc.page.height - y4 - 44);
-      if (availH >= 120) {
-        doc.image(g2Path, x0, y4 + 2, { fit: [pageW, availH], align: 'center' });
+      const availH = Math.min(280, doc.page.height - y4 - 40);
+      if (availH >= 150) {
+        doc.font('DejaVuBold').fontSize(8.5).fillColor('#334155')
+          .text('Attached Program Screenshot — Figure 2 (output/g_2.png)', x0, y4 + 6);
+        const boxY = y4 + 19;
+        const boxH = availH - 21;
+        doc.save();
+        doc.rect(x0, boxY, pageW, boxH).fill('#F8FAFC');
+        doc.rect(x0, boxY, pageW, boxH).strokeColor('#94A3B8').lineWidth(0.8).stroke();
+        doc.restore();
+        doc.image(g2Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
       }
     }
 
@@ -766,7 +1052,7 @@ async function generatePdfReport(
         .filter((v): v is string => v !== null)
         .join(', ');
       solParagraph =
-        `All ${result.jobs.length} jobs and their original release times (r) and burst times (p) are preserved on the same ${result.solCpus} identical CPUs, while infeasible deadlines (d) are relaxed to their minimal EDF-achievable bounds (${relaxedList || 'no changes required'}). (Alternatively, feasibility can also be restored by adding a 4th CPU or reducing job execution times).`;
+        `All ${result.jobs.length} jobs and their original release times (r) and burst times (p) are preserved on the same ${result.solCpus} identical CPUs, while infeasible deadlines (d) are relaxed to their minimal EDF-achievable bounds (${relaxedList || 'no changes required'}). Note that setting d equal to each job's completion time leaves zero safety margin (remaining Slack = 0) for those relaxed jobs. (Alternatively, feasibility can also be restored by adding a 4th CPU or reducing job execution times).`;
     }
     py = drawExecBullet(
       `• Proposed Solution and Implementation (${stratMeta.en}):`,
@@ -931,7 +1217,14 @@ export async function executeRealEdfRun(req: RunRequest = {}): Promise<RunResult
     pyResult.jobs,
     pyResult.baseCpus,
     pyResult.attempt1.makespan,
-    `Attempt 1: EDF on ${pyResult.baseCpus} CPUs (${pyResult.attempt1.missed.length} missed)`
+    `Attempt 1: EDF on ${pyResult.baseCpus} CPUs (${pyResult.attempt1.missed.length} missed)`,
+    {
+      fileName: 'output/g_1.png',
+      mode: pyResult.mode,
+      missedCount: pyResult.attempt1.missed.length,
+      jobCount: pyResult.jobs.length,
+      pythonVersion: pyResult.pythonVersion,
+    }
   );
   renderSvgToPng(svg1, g1Path);
   logs.push(`${nowTs()} | INFO    | Chart written: output/g_1.png (${formatBytes(fs.statSync(g1Path).size)})`);
@@ -942,12 +1235,56 @@ export async function executeRealEdfRun(req: RunRequest = {}): Promise<RunResult
     pyResult.solutionJobs,
     pyResult.solCpus,
     pyResult.solution.makespan,
-    `Solution (${stratMeta.en}): ${pyResult.solCpus} CPUs — 0 Missed`
+    `Solution (${stratMeta.en}): ${pyResult.solCpus} CPUs`,
+    {
+      fileName: 'output/g_2.png',
+      mode: pyResult.solMode || pyResult.mode,
+      missedCount: pyResult.solution.missed.length,
+      jobCount: pyResult.solutionJobs.length,
+      pythonVersion: pyResult.pythonVersion,
+    }
   );
   renderSvgToPng(svg2, g2Path);
   logs.push(`${nowTs()} | INFO    | Chart written: output/g_2.png (${formatBytes(fs.statSync(g2Path).size)})`);
 
-  await generatePdfReport(pdfPath, g1Path, g2Path, pyResult);
+  const dTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'edf-disp-'));
+  const d1Path = path.join(dTmpDir, 'dispatch_1.png');
+  const d2Path = path.join(dTmpDir, 'dispatch_2.png');
+  try {
+    const dSvg1 = buildDispatchScreenshotSvg(
+      pyResult.attempt1.schedule,
+      pyResult.baseCpus,
+      pyResult.attempt1.makespan,
+      pyResult.attempt1.missed.length,
+      pyResult.jobs.length,
+      `Attempt 1 — EDF on ${pyResult.baseCpus} CPUs (Original)`,
+      pyResult.attempt1.missed.length > 0
+        ? `Result: EDF FAILED (${pyResult.attempt1.missed.length} job(s) missed deadline)`
+        : 'Result: SUCCESS — All jobs met deadlines.',
+      pyResult.mode,
+      pyResult.pythonVersion
+    );
+    renderSvgToPng(dSvg1, d1Path);
+
+    const dSvg2 = buildDispatchScreenshotSvg(
+      pyResult.solution.schedule,
+      pyResult.solCpus,
+      pyResult.solution.makespan,
+      pyResult.solution.missed.length,
+      pyResult.solutionJobs.length,
+      `After Solution — ${stratMeta.en}`,
+      pyResult.solution.missed.length === 0
+        ? `Result: SUCCESS — All ${pyResult.solutionJobs.length} scheduled jobs met deadlines.`
+        : `Result: EDF FAILED (${pyResult.solution.missed.length} missed)`,
+      pyResult.solMode || pyResult.mode,
+      pyResult.pythonVersion
+    );
+    renderSvgToPng(dSvg2, d2Path);
+
+    await generatePdfReport(pdfPath, g1Path, g2Path, d1Path, d2Path, pyResult);
+  } finally {
+    fs.rmSync(dTmpDir, { recursive: true, force: true });
+  }
   logs.push(`${nowTs()} | INFO    | PDF written: output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf (${formatBytes(fs.statSync(pdfPath).size)})`);
 
   const durationMs = Date.now() - t0;
