@@ -241,7 +241,7 @@ export const TerminalAndFiles: React.FC<TerminalAndFilesProps> = ({
             <div className="flex flex-col items-center justify-center h-full gap-3 py-6 text-center">
               <FileText className="w-8 h-8 text-red-600" />
               <div className="text-xs text-slate-700">
-                Real 6-page A4 PDF compiled on disk at <span className="font-mono-tabular font-semibold">edf_project/{selectedFile}</span>
+                Real 7-page A4 PDF compiled on disk at <span className="font-mono-tabular font-semibold">edf_project/{selectedFile}</span>
               </div>
               <a
                 href="/api/output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf?download=1"
