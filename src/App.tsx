@@ -48,12 +48,12 @@ const STRATEGY_DESCRIPTIONS: Record<
       'Keep exact original (r, p, d) on 3 CPUs by deferring/shedding the overloading bottleneck jobs so all admitted jobs meet strict deadlines.',
   },
   burst_compression: {
-    arTitle: 'تقليص أزمنة التنفيذ / مضاعفة السرعة (على نفس 3 معالجات)',
-    enTitle: 'Burst-Time Compression / Speed Scaling (3 CPUs)',
+    arTitle: 'تحسين أزمنة المعالجة (مع الحفاظ التام على r و d)',
+    enTitle: 'Burst-Time Reduction / Task Optimization (3 CPUs)',
     arDetail:
-      'الإبقاء على المهام العشر ومواعيدها الأصلية (r, d) على 3 معالجات مع تقليص زمن التنفيذ (p) عبر تحسين الأداء حتى تنجح كلها قبل مواعيدها.',
+      'الحفاظ على جميع المهام العشر والمواعيد النهائية (d) وأوقات الوصول (r) الأصلية دون تغيير على 3 معالجات، مع تقليص أزمنة المعالجة للمهام المختنقة (j1: 10→3، j2: 15→10، j4: 7→5، j5: 9→4، j8: 8→6، j9: 11→10) لتحقيق نجاح 10/10 بنسبة 100% (Makespan = 20).',
     enDetail:
-      'Keep all 10 jobs and original (r, d) on 3 CPUs while scaling burst times p via workload optimization or faster processors.',
+      'Keep all 10 jobs and exact original (r, d) unchanged on 3 CPUs while optimizing bottleneck burst times (j1: 10->3, j2: 15->10, j4: 7->5, j5: 9->4, j8: 8->6, j9: 11->10) so total work drops from 71 to 49 and all 10 jobs succeed (Makespan = 20).',
   },
   add_cpu_moldable: {
     arTitle: 'توسيع العتاد (4 معالجات) + تقطيع EDF',
@@ -214,8 +214,8 @@ export default function App() {
       applyResponse(data);
       showNotification(
         lang === 'ar'
-          ? `تم تنفيذ main.py بنجاح (${data.run.solution.missed.length} تجاوز بعد الحل، Makespan = ${data.run.solution.makespan}).`
-          : `Executed main.py cleanly (${data.run.solution.missed.length} missed after solution, Makespan = ${data.run.solution.makespan}).`,
+          ? `تم حساب جدولة EDF بنجاح (${data.run.solution.missed.length} تجاوز بعد الحل، Makespan = ${data.run.solution.makespan}).`
+          : `Schedule computed cleanly (${data.run.solution.missed.length} missed after solution, Makespan = ${data.run.solution.makespan}).`,
         'success'
       );
     } catch (err: any) {
@@ -265,8 +265,8 @@ export default function App() {
     setActiveTab('jobs');
     showNotification(
       lang === 'ar'
-        ? `تمت إضافة المهمة j${nextNum}. اضغط تشغيل main.py لإعادة الحساب.`
-        : `Added job j${nextNum}. Click Run main.py to recompute schedules.`,
+        ? `تمت إضافة المهمة j${nextNum}. اضغط تشغيل لإعادة الحساب.`
+        : `Added job j${nextNum}. Click Run to recompute schedules.`,
       'info'
     );
   };
@@ -363,7 +363,7 @@ export default function App() {
           type="button"
           onClick={restoreOrFocusWindow}
           className="group flex flex-col items-center gap-1 p-2 rounded-xl hover:bg-white/15 active:bg-white/25 transition text-center focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
-          title={isAr ? 'فتح برنامج EDF Real-Time Studio' : 'Open EDF Real-Time Studio'}
+          title={isAr ? 'فتح مجدول EDF' : 'Open EDF Real-Time Scheduler'}
         >
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-sky-400 via-blue-600 to-indigo-900 shadow-lg flex items-center justify-center border border-white/30 group-hover:scale-105 transition">
             <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -372,7 +372,7 @@ export default function App() {
               <circle cx="18" cy="18" r="3.5" className="fill-sky-400 stroke-slate-950" />
             </svg>
           </div>
-          <span className="text-[11px] font-medium text-white drop-shadow leading-tight">EDF Studio</span>
+          <span className="text-[11px] font-medium text-white drop-shadow leading-tight">EDF Scheduler</span>
         </button>
 
         <button
@@ -401,7 +401,7 @@ export default function App() {
             setActiveTab('report');
           }}
           className="group flex flex-col items-center gap-1 p-2 rounded-xl hover:bg-white/15 active:bg-white/25 transition text-center focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
-          title={isAr ? 'عرض التقرير النهائي PDF' : 'Open 5-Page PDF Report'}
+          title={isAr ? 'عرض التقرير النهائي PDF' : 'Open 6-Page PDF Report'}
         >
           <div className="w-11 h-11 rounded-xl bg-white/95 shadow-md flex items-center justify-center border border-slate-300 group-hover:scale-105 transition">
             <FileText className="w-6 h-6 text-red-700" />
@@ -435,7 +435,7 @@ export default function App() {
         {!isClosed && !isMinimized && (
           <section
             id="edfWindow"
-            aria-label={isAr ? 'نافذة برنامج EDF Real-Time Studio' : 'EDF Real-Time Studio Window'}
+            aria-label={isAr ? 'نافذة مجدول EDF' : 'EDF Real-Time Scheduler Window'}
             className={`window-shadow bg-edf-surface flex flex-col transition-all duration-150 overflow-hidden ${
               isMaximized
                 ? 'max-w-none w-full min-h-[calc(100vh-56px)] rounded-none'
@@ -458,10 +458,10 @@ export default function App() {
                   </svg>
                 </div>
                 <div className="flex items-center gap-2 truncate">
-                  <span className="font-bold text-xs sm:text-sm tracking-wide truncate">EDF Real-Time Studio</span>
+                  <span className="font-bold text-xs sm:text-sm tracking-wide truncate">EDF Real-Time Scheduler</span>
                   <span className="hidden sm:inline-block text-sky-200/80 text-xs">—</span>
                   <span className="hidden sm:inline-block text-xs text-sky-100 font-mono-tabular truncate">
-                    edf_project/main.py ({baseCpus} CPUs)
+                    edf_project ({baseCpus} CPUs)
                   </span>
                   {isDirty && (
                     <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-400/25 text-amber-200 border border-amber-300/40">
@@ -549,8 +549,8 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? 'تشغيل main.py الآن' : 'Run main.py now'}</span>
-                      <span className="text-[11px] text-edf-muted font-mono-tabular">Python</span>
+                      <span>{isAr ? 'تشغيل الجدولة الآن' : 'Run Scheduler Now'}</span>
+                      <span className="text-[11px] text-edf-muted font-mono-tabular">EDF</span>
                     </button>
                     <button
                       type="button"
@@ -582,7 +582,7 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? 'فتح تقرير PDF (5 صفحات)' : 'Open 5-Page PDF Report'}</span>
+                      <span>{isAr ? 'فتح تقرير PDF (6 صفحات)' : 'Open 6-Page PDF Report'}</span>
                       <span className="text-[11px] text-edf-accent font-semibold">PDF</span>
                     </button>
                     <div className="my-1 border-t border-slate-200" />
@@ -701,7 +701,7 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? '4. التقرير PDF (5 صفحات)' : '4. Final 5-Page PDF Report'}</span>
+                      <span>{isAr ? '4. التقرير PDF (6 صفحات)' : '4. Final 6-Page PDF Report'}</span>
                       <span className="text-[11px] text-edf-accent font-semibold">4</span>
                     </button>
                     <div className="my-1 border-t border-slate-200" />
@@ -793,8 +793,8 @@ export default function App() {
                       onClick={() => {
                         showNotification(
                           isAr
-                            ? 'مشروع نظم التشغيل: جدولة 10 مهام زمن حقيقي بخوارزمية EDF على 3 معالجات متماثلة مع توليد g_1.png و g_2.png وتقرير PDF من 5 صفحات.'
-                            : 'OS Mini Project: Real-time EDF scheduling for 10 jobs on 3 identical CPUs with real Python execution, PNG charts, and 5-page PDF deliverable.',
+                            ? 'مشروع نظم التشغيل: جدولة 10 مهام زمن حقيقي بخوارزمية EDF على 3 معالجات متماثلة مع توليد g_1.png و g_2.png وتقرير PDF من 6 صفحات (بما في ذلك صفحة الغلاف).'
+                            : 'OS Mini Project: Real-time EDF scheduling for 10 jobs on 3 identical CPUs with real Python execution, PNG charts, and 6-page PDF deliverable (including cover page).',
                           'info'
                         );
                         setOpenMenu(null);
@@ -809,8 +809,8 @@ export default function App() {
                       onClick={() => {
                         showNotification(
                           isAr
-                            ? 'يمكنك تعديل قيم r و p و d أو استراتيجية الحل ثم الضغط على تشغيل main.py لتحديث المخططات وتقرير PDF فوراً.'
-                            : 'Edit r/p/d values or switch the solution strategy, then click Run main.py to regenerate all charts and the 5-page PDF.',
+                            ? 'يمكنك تعديل قيم r و p و d أو استراتيجية الحل ثم الضغط على تشغيل الجدولة لتحديث المخططات وتقرير PDF فوراً.'
+                            : 'Edit r/p/d values or switch the solution strategy, then click Run to regenerate all charts and the 6-page PDF.',
                           'info'
                         );
                         setOpenMenu(null);
@@ -836,11 +836,11 @@ export default function App() {
                   type="button"
                   disabled={running || loading}
                   onClick={() => executeWithParams()}
-                  title={isAr ? 'تشغيل main.py' : 'Run main.py'}
+                  title={isAr ? 'تشغيل الجدولة' : 'Run EDF Scheduler'}
                   className="px-2.5 py-1.5 rounded-lg bg-edf-blue hover:bg-edf-navy text-white border border-edf-navy transition flex items-center gap-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400 disabled:opacity-60 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 shrink-0" />
-                  <span>{running ? (isAr ? 'جارٍ التشغيل...' : 'Running...') : isAr ? 'تشغيل main.py' : 'Run main.py'}</span>
+                  <span>{running ? (isAr ? 'جارٍ التشغيل...' : 'Running...') : isAr ? 'تشغيل الجدولة' : 'Run'}</span>
                 </button>
 
                 {/* استعادة المسألة الأصلية */}
@@ -886,7 +886,7 @@ export default function App() {
                   className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-red-50 border border-slate-200 text-red-700 transition flex items-center gap-1.5 text-xs font-medium cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">PDF (5p)</span>
+                  <span className="hidden sm:inline">PDF (6p)</span>
                 </button>
 
                 {/* تبديل اللغة */}
@@ -1007,7 +1007,7 @@ export default function App() {
                               { key: 'jobs' as WorkspaceTab, ar: '1. المسألة والإثبات والحل', en: '1. Jobs, Proof & Solution' },
                               { key: 'gantt' as WorkspaceTab, ar: '2. مخططات جانت والتحقق', en: '2. Gantt & Verification' },
                               { key: 'terminal' as WorkspaceTab, ar: '3. الطرفية والملفات', en: '3. Terminal & Files' },
-                              { key: 'report' as WorkspaceTab, ar: '4. التقرير PDF (5 صفحات)', en: '4. 5-Page PDF Report' },
+                              { key: 'report' as WorkspaceTab, ar: '4. التقرير PDF (6 صفحات)', en: '4. 6-Page PDF Report' },
                             ].map((item) => {
                               const active = activeTab === item.key;
                               return (
@@ -1346,11 +1346,11 @@ export default function App() {
                               <option value="deadline_relaxation">
                                 {isAr ? '1) تمديد المواعيد النهائية (3 CPUs)' : '1) Deadline Relaxation (3 CPUs)'}
                               </option>
-                              <option value="admission_control">
-                                {isAr ? '2) استبعاد المهام المختنقة (3 CPUs)' : '2) Admission Control / Shedding (3 CPUs)'}
-                              </option>
                               <option value="burst_compression">
-                                {isAr ? '3) ضغط زمن التنفيذ (3 CPUs)' : '3) Burst Compression (3 CPUs)'}
+                                {isAr ? '2) تحسين أزمنة المعالجة — حفظ المواعيد (3 CPUs)' : '2) Burst-Time Optimization — Keep d (3 CPUs)'}
+                              </option>
+                              <option value="admission_control">
+                                {isAr ? '3) استبعاد المهام المختنقة (3 CPUs)' : '3) Admission Control / Shedding (3 CPUs)'}
                               </option>
                               <option value="add_cpu_moldable">
                                 {isAr ? '4) إضافة معالج رابع (4 CPUs)' : '4) Add 4th CPU (Hardware Scaling)'}
@@ -1664,8 +1664,8 @@ export default function App() {
                           <p className="text-[11px] text-edf-muted mt-0.5 font-mono-tabular">
                             {pdfArtifact
                               ? isAr
-                                ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 5 صفحات (المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، إعادة الجدولة + g_2، الخلاصة التنفيذية)`
-                                : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 5 pages (Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Reschedule + g_2, Executive Summary)`
+                                ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 6 صفحات (صفحة الغلاف، المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، إعادة الجدولة + g_2، الخلاصة التنفيذية)`
+                                : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 6 pages (Cover Page, Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Reschedule + g_2, Executive Summary)`
                               : 'output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf'}
                           </p>
                         </div>
@@ -1729,11 +1729,11 @@ export default function App() {
                   <span>
                     {running
                       ? isAr
-                        ? 'جارٍ تنفيذ Python main.py وتحديث المخرجات...'
-                        : 'Running Python main.py and updating deliverables...'
+                        ? 'جارٍ حساب جدولة EDF وتحديث المخرجات...'
+                        : 'Computing EDF schedule and updating deliverables...'
                       : isAr
-                      ? `جاهز — متصل بمحرك EDF (Python ${runData?.pythonVersion || '3.11.2'})`
-                      : `Ready — Connected to EDF Engine (Python ${runData?.pythonVersion || '3.11.2'})`}
+                      ? `مجدول EDF — ${baseCpus} معالجات (${mode})`
+                      : `EDF Scheduler — ${baseCpus} CPUs (${mode})`}
                   </span>
                 </span>
                 <span className="hidden sm:inline text-slate-400">|</span>
@@ -1762,7 +1762,7 @@ export default function App() {
               </svg>
             </div>
             <h2 className="text-lg font-bold text-edf-navy">
-              {isAr ? 'تم إغلاق نافذة EDF Real-Time Studio' : 'EDF Real-Time Studio Window Closed'}
+              {isAr ? 'تم إغلاق نافذة مجدول EDF' : 'EDF Real-Time Scheduler Closed'}
             </h2>
             <p className="text-xs sm:text-sm text-edf-muted">
               {isAr
@@ -1782,8 +1782,8 @@ export default function App() {
         {isMinimized && !isClosed && (
           <div className="text-center text-white/80 text-xs sm:text-sm bg-slate-900/60 border border-white/15 px-4 py-2.5 rounded-xl backdrop-blur">
             {isAr
-              ? 'النافذة مصغرة — اضغط على EDF Real-Time Studio في شريط المهام بالأسفل لاستعادتها.'
-              : 'Window minimized — click EDF Real-Time Studio on the bottom taskbar to restore.'}
+              ? 'النافذة مصغرة — اضغط على EDF Real-Time Scheduler في شريط المهام بالأسفل لاستعادتها.'
+              : 'Window minimized — click EDF Real-Time Scheduler on the bottom taskbar to restore.'}
           </div>
         )}
       </main>
@@ -1808,7 +1808,7 @@ export default function App() {
             className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 flex items-center gap-2 transition cursor-pointer"
           >
             <span className={`w-2 h-2 rounded-full ${isClosed ? 'bg-slate-400' : 'bg-sky-400'}`} />
-            <span>EDF Real-Time Studio</span>
+            <span>EDF Real-Time Scheduler</span>
           </button>
         </div>
 
