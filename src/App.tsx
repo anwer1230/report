@@ -662,7 +662,7 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? 'فتح تقرير PDF (7 صفحات)' : 'Open 7-Page PDF Report'}</span>
+                      <span>{isAr ? 'فتح تقرير PDF (8 صفحات)' : 'Open 8-Page PDF Report'}</span>
                       <span className="text-[11px] text-edf-accent font-semibold">PDF</span>
                     </button>
                     <div className="my-1 border-t border-slate-200" />
@@ -781,7 +781,7 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? '4. التقرير PDF (7 صفحات)' : '4. Final 7-Page PDF Report'}</span>
+                      <span>{isAr ? '4. التقرير PDF (8 صفحات)' : '4. Final 8-Page PDF Report'}</span>
                       <span className="text-[11px] text-edf-accent font-semibold">4</span>
                     </button>
                     <div className="my-1 border-t border-slate-200" />
@@ -885,8 +885,8 @@ export default function App() {
                       onClick={() => {
                         showNotification(
                           isAr
-                            ? 'مشروع نظم التشغيل: جدولة 10 مهام زمن حقيقي بخوارزمية EDF على 3 معالجات متماثلة مع توليد g_1.png و g_2.png وتقرير PDF من 7 صفحات (بما في ذلك صفحة الغلاف).'
-                            : 'OS Mini Project: Real-time EDF scheduling for 10 jobs on 3 identical CPUs with real Python execution, PNG charts, and 7-page PDF deliverable (including cover page).',
+                            ? 'مشروع نظم التشغيل: جدولة 10 مهام زمن حقيقي بخوارزمية EDF على 3 معالجات متماثلة مع توليد g_1.png و g_2.png وتقرير PDF من 8 صفحات (بما في ذلك صفحة الغلاف).'
+                            : 'OS Mini Project: Real-time EDF scheduling for 10 jobs on 3 identical CPUs with real Python execution, PNG charts, and 8-page PDF deliverable (including cover page).',
                           'info'
                         );
                         setOpenMenu(null);
@@ -902,7 +902,7 @@ export default function App() {
                         showNotification(
                           isAr
                             ? 'يمكنك تعديل قيم r و p و d أو استراتيجية الحل ثم الضغط على تشغيل الجدولة لتحديث المخططات وتقرير PDF فوراً.'
-                            : 'Edit r/p/d values or switch the solution strategy, then click Run to regenerate all charts and the 7-page PDF.',
+                            : 'Edit r/p/d values or switch the solution strategy, then click Run to regenerate all charts and the 8-page PDF.',
                           'info'
                         );
                         setOpenMenu(null);
@@ -1110,7 +1110,7 @@ export default function App() {
                               { key: 'jobs' as WorkspaceTab, ar: '1. المسألة والإثبات والحل', en: '1. Jobs, Proof & Solution' },
                               { key: 'gantt' as WorkspaceTab, ar: '2. مخططات جانت والتحقق', en: '2. Gantt & Verification' },
                               { key: 'terminal' as WorkspaceTab, ar: '3. الطرفية والملفات', en: '3. Terminal & Files' },
-                              { key: 'report' as WorkspaceTab, ar: '4. التقرير PDF (7 صفحات)', en: '4. 7-Page PDF Report' },
+                              { key: 'report' as WorkspaceTab, ar: '4. التقرير PDF (8 صفحات)', en: '4. 8-Page PDF Report' },
                             ].map((item) => {
                               const active = activeTab === item.key;
                               return (
@@ -1767,8 +1767,8 @@ export default function App() {
                           <p className="text-[11px] text-edf-muted mt-0.5 font-mono-tabular">
                             {pdfArtifact
                               ? isAr
-                                ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 7 صفحات (صفحة الغلاف، المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، التتبع خطوة بخطوة، إعادة الجدولة + g_2، الخلاصة)`
-                                : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 7 pages (Cover Page, Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Step Trace, Reschedule + g_2, Summary)`
+                                ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 8 صفحات (الغلاف، المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، التتبع، إعادة الجدولة + g_2، الملخص التنفيذي ص7-ص8)`
+                                : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 8 pages (Cover Page, Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Step Trace, Reschedule + g_2, Executive Summary p.7-p.8)`
                               : 'output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf'}
                           </p>
                         </div>

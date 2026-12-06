@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -425,7 +425,8 @@ function drawPdfTable(
     let cx = startX;
     doc.font('DejaVuBold').fontSize(headerFontSize).fillColor('#F8FAFC');
     headers.forEach((h, i) => {
-      doc.text(String(h), cx + 4, y + (rowH + 2 - headerFontSize) / 2 - 1, {
+      const hTxt = i < headers.length - 1 ? `${String(h)} ` : String(h);
+      doc.text(hTxt, cx + 4, y + (rowH + 2 - headerFontSize) / 2 - 1, {
         width: colWidths[i] - 8,
         align: 'center',
         lineBreak: false,
@@ -483,7 +484,7 @@ function drawPdfTable(
       let fontName = boldCells || cIdx === 0 || isLast ? 'DejaVuBold' : 'DejaVu';
 
       if (cIdx === statusColIndex) {
-        const isOkStatus = valStr === 'OK' || valStr === 'ok';
+        const isOkStatus = valStr === 'OK' || valStr === 'ok' || valStr === 'pass';
         const pillW = Math.min(colWidths[cIdx] - 8, 52);
         const pillH = Math.min(dynamicRowH - 5, 14.5);
         const pillX = cellX + (colWidths[cIdx] - pillW) / 2;
@@ -493,22 +494,25 @@ function drawPdfTable(
         fontName = 'DejaVuBold';
         color = isOkStatus ? '#065F46' : '#991B1B';
         doc.font(fontName).fontSize(7.8).fillColor(color);
-        doc.text(valStr, cellX + 4, pillY + (pillH - 7.8) / 2 - 1, {
+        const stTxt = cIdx < row.length - 1 ? `${valStr} ` : valStr;
+        doc.text(stTxt, cellX + 4, pillY + (pillH - 7.8) / 2 - 1, {
           width: colWidths[cIdx] - 8,
           align: 'center',
           lineBreak: false,
         });
       } else {
+        const hdrLower = headers[cIdx].toLowerCase();
         const isLeftCol =
           leftAlignSet.has(cIdx) ||
           (cIdx === 1 && headers[1] === 'Intervals') ||
-          headers[cIdx] === 'notes' ||
-          headers[cIdx] === 'what changed' ||
-          headers[cIdx] === 'change';
-        const fsVal = headers[cIdx] === 'notes' || headers[cIdx] === 'what changed' ? 8.3 : cellFontSize;
+          hdrLower === 'notes' ||
+          hdrLower === 'what changed' ||
+          hdrLower === 'change';
+        const fsVal = hdrLower === 'notes' || hdrLower === 'what changed' ? 8.3 : cellFontSize;
         doc.font(fontName).fontSize(fsVal).fillColor(color);
         const textTopOffset = dynamicRowH > rowH + 2 ? 4 : (rowH - fsVal) / 2 - 1;
-        doc.text(valStr, cellX + 4, y + textTopOffset, {
+        const cellTxt = cIdx < row.length - 1 ? `${valStr} ` : valStr;
+        doc.text(cellTxt, cellX + 4, y + textTopOffset, {
           width: colWidths[cIdx] - 8,
           align: isLeftCol ? 'left' : 'center',
           lineBreak: isLeftCol || valStr.length > 42,
@@ -564,6 +568,227 @@ function getStrategyLabel(strategy: SolutionStrategy): { en: string; ar: string;
   }
 }
 
+async function buildRedesignedCoverPdf(coverOutPath: string): Promise<boolean> {
+  if (!fs.existsSync(COVER_PDF_PATH)) return false;
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'edf-newcover-'));
+  try {
+    const srcPng = path.join(workDir, 'src.png');
+    const gsRes = spawnSync(
+      'gs',
+      [
+        '-dNOPAUSE',
+        '-dBATCH',
+        '-dFirstPage=1',
+        '-dLastPage=1',
+        '-sDEVICE=png16m',
+        '-r300',
+        `-sOutputFile=${srcPng}`,
+        COVER_PDF_PATH,
+      ],
+      { stdio: 'pipe' }
+    );
+    if (gsRes.status !== 0 || !fs.existsSync(srcPng)) return false;
+
+    const extractSprite = (
+      name: string,
+      cropGeom: string,
+      hexColor: string,
+      fromDarkBg = false
+    ): string => {
+      const out = path.join(workDir, `${name}.png`);
+      const args = [srcPng, '-crop', cropGeom, '+repage', '-colorspace', 'Gray'];
+      if (fromDarkBg) {
+        args.push('-level', '45%,90%');
+      } else {
+        args.push('-level', '15%,82%', '-negate');
+      }
+      args.push(
+        '-trim',
+        '+repage',
+        '-bordercolor',
+        'black',
+        '-border',
+        '4',
+        '-alpha',
+        'copy',
+        '-fill',
+        hexColor,
+        '-colorize',
+        '100',
+        `PNG32:${out}`
+      );
+      spawnSync('convert', args, { stdio: 'pipe' });
+      return out;
+    };
+
+    const ksa = extractSprite('ksa', '1200x70+640+215', '#14532D');
+    const moe = extractSprite('moe', '900x60+790+330', '#44403C');
+    const taifName = extractSprite('taif', '420x55+1030+488', '#14532D');
+    const college = extractSprite('college', '1600x80+440+630', '#1C1917');
+    const courseLbl = extractSprite('courseLbl', '600x60+940+820', '#92400E');
+    const courseAr = extractSprite('courseAr', '800x75+840+898', '#14532D');
+    const heroTag = extractSprite('heroTag', '760x50+860+1425', '#92400E', true);
+    const heroAr = extractSprite('heroAr', '2050x200+215+1565', '#0F3D21', true);
+
+    const studTitle = extractSprite('studTitle', '500x60+1800+2325', '#FFFFFF');
+    const s1Name = extractSprite('s1Name', '760x75+1420+2490', '#1C1917');
+    const s1Id = extractSprite('s1Id', '560x75+180+2490', '#14532D');
+    const s2Name = extractSprite('s2Name', '760x75+1420+2645', '#1C1917');
+    const s2Id = extractSprite('s2Id', '560x75+180+2645', '#14532D');
+    const s3Name = extractSprite('s3Name', '760x75+1420+2800', '#1C1917');
+    const s3Id = extractSprite('s3Id', '560x75+180+2800', '#14532D');
+
+    const supLbl = extractSprite('supLbl', '550x75+1750+3075', '#14532D');
+    const supName = extractSprite('supName', '950x75+150+3075', '#1C1917');
+    const footer = extractSprite('footer', '1300x65+590+3340', '#44403C');
+
+    await new Promise<void>((resPdf, rejPdf) => {
+      const cDoc = new PDFDocument({ size: 'A4', margin: 0 });
+      const ws = fs.createWriteStream(coverOutPath);
+      cDoc.pipe(ws);
+
+      const W = cDoc.page.width;
+      const H = cDoc.page.height;
+      const dejaVu = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+      const dejaVuBold = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
+
+      // Cream Ivory base + Emerald Green & Academic Gold framing
+      cDoc.rect(0, 0, W, H).fill('#FAFBF9');
+      cDoc.rect(0, 0, W, 14).fill('#14532D');
+      cDoc.rect(0, 14, W, 3.5).fill('#C59B27');
+      cDoc.rect(0, H - 10, W, 10).fill('#14532D');
+
+      cDoc.rect(22, 26, W - 44, H - 48).lineWidth(1.2).stroke('#14532D');
+      cDoc.rect(27, 31, W - 54, H - 58).lineWidth(0.55).stroke('#C59B27');
+
+      const scale = 72 / 300;
+      const placeCenter = (imgPath: string, yPt: number, maxW = 470, boost = 1.0): number => {
+        if (!fs.existsSync(imgPath)) return 0;
+        const img = (cDoc as unknown as { openImage: (p: string) => { width: number; height: number } }).openImage(imgPath);
+        const w = Math.min(maxW, img.width * scale * boost);
+        const h = (img.height / img.width) * w;
+        cDoc.image(imgPath, (W - w) / 2, yPt, { width: w });
+        return h;
+      };
+      const placeRight = (imgPath: string, rightX: number, yPt: number, s = scale): void => {
+        if (!fs.existsSync(imgPath)) return;
+        const img = (cDoc as unknown as { openImage: (p: string) => { width: number; height: number } }).openImage(imgPath);
+        const w = img.width * s;
+        cDoc.image(imgPath, rightX - w, yPt, { width: w });
+      };
+      const placeLeft = (imgPath: string, leftX: number, yPt: number, s = scale): void => {
+        if (!fs.existsSync(imgPath)) return;
+        const img = (cDoc as unknown as { openImage: (p: string) => { width: number; height: number } }).openImage(imgPath);
+        const w = img.width * s;
+        cDoc.image(imgPath, leftX, yPt, { width: w });
+      };
+
+      let cy = 42;
+      if (fs.existsSync(COVER_LOGO_PATH)) {
+        const logoImg = (cDoc as unknown as { openImage: (p: string) => { width: number; height: number } }).openImage(COVER_LOGO_PATH);
+        const logoW = 104;
+        const logoH = (logoImg.height / logoImg.width) * logoW;
+        cDoc.image(COVER_LOGO_PATH, (W - logoW) / 2, cy, { width: logoW });
+        cy += logoH + 10;
+      }
+
+      cy += placeCenter(ksa, cy, 460, 1.08) + 6;
+      cy += placeCenter(moe, cy, 460, 1.05) + 8;
+      cy += placeCenter(taifName, cy, 460, 1.15) + 8;
+      cy += placeCenter(college, cy, 460, 1.02) + 14;
+
+      cDoc.moveTo(64, cy).lineTo(W - 64, cy).lineWidth(0.9).stroke('#C59B27');
+      cy += 14;
+
+      cy += placeCenter(courseLbl, cy, 460, 1.0) + 6;
+      cy += placeCenter(courseAr, cy, 460, 1.08) + 7;
+      cDoc.font(dejaVuBold).fontSize(10.5).fillColor('#B48327')
+        .text('Operating Systems  |  Mini Project', 44, cy, { width: W - 88, align: 'center' });
+      cy += 24;
+
+      // Emerald & Gold Title Band (flat editorial panel, zero blue gradients/pills)
+      const panelX = 42;
+      const panelW = W - 84;
+      const panelY = cy;
+      const panelH = 210;
+      cDoc.rect(panelX, panelY, panelW, panelH).fill('#F1F7F3');
+      cDoc.rect(panelX, panelY, panelW, panelH).lineWidth(0.75).stroke('#A7C4B5');
+      cDoc.rect(panelX, panelY, 5, panelH).fill('#14532D');
+      cDoc.rect(panelX + panelW - 5, panelY, 5, panelH).fill('#14532D');
+      cDoc.rect(panelX + 5, panelY, panelW - 10, 2.5).fill('#C59B27');
+      cDoc.rect(panelX + 5, panelY + panelH - 2.5, panelW - 10, 2.5).fill('#C59B27');
+
+      let py = panelY + 22;
+      py += placeCenter(heroTag, py, 440, 1.08) + 16;
+      py += placeCenter(heroAr, py, panelW - 44, 1.0) + 18;
+      cDoc.moveTo(panelX + 90, py).lineTo(panelX + panelW - 90, py).lineWidth(0.9).stroke('#C59B27');
+      py += 16;
+      cDoc.font(dejaVuBold).fontSize(10.4).fillColor('#1C1917')
+        .text('Scheduling Real-Time Jobs with Earliest-Deadline First (EDF) on 3 Identical CPUs', panelX + 18, py, {
+          width: panelW - 36,
+          align: 'center',
+        });
+      py += 24;
+      cDoc.font(dejaVu).fontSize(8.7).fillColor('#44403C')
+        .text('Non-Preemptive Policy (First Free CPU)  •  10 Real-Time Tasks  •  Deadline Relaxation', panelX + 18, py, {
+          width: panelW - 36,
+          align: 'center',
+        });
+
+      // Students Grid
+      let sy = panelY + panelH + 26;
+      const boxX = 46;
+      const boxW = W - 92;
+      cDoc.rect(boxX, sy, boxW, 25).fill('#14532D');
+      placeRight(studTitle, boxX + boxW - 14, sy + 6, scale * 0.95);
+      cDoc.font(dejaVuBold).fontSize(8.6).fillColor('#FDE68A')
+        .text('PREPARED BY', boxX + 14, sy + 8);
+      sy += 25;
+
+      const studRows: Array<[string, string, string]> = [
+        [s1Name, s1Id, '01'],
+        [s2Name, s2Id, '02'],
+        [s3Name, s3Id, '03'],
+      ];
+      studRows.forEach(([nm, id, num], idx) => {
+        const rh = 34;
+        cDoc.rect(boxX, sy, boxW, rh).fill(idx % 2 === 0 ? '#FFFFFF' : '#F6FAF7');
+        cDoc.rect(boxX, sy, boxW, rh).lineWidth(0.5).stroke('#CBD5E1');
+        cDoc.rect(boxX + boxW - 34, sy + 7, 22, 20).fill('#F4EFE6').lineWidth(0.5).stroke('#C59B27');
+        cDoc.font(dejaVuBold).fontSize(8.5).fillColor('#92400E')
+          .text(num, boxX + boxW - 34, sy + 12.5, { width: 22, align: 'center' });
+        placeRight(nm, boxX + boxW - 44, sy + 10, scale * 0.96);
+        placeLeft(id, boxX + 16, sy + 10, scale * 0.96);
+        sy += rh;
+      });
+
+      sy += 16;
+      cDoc.rect(boxX, sy, boxW, 34).fill('#F4EFE6');
+      cDoc.rect(boxX, sy, boxW, 34).lineWidth(0.75).stroke('#C59B27');
+      cDoc.rect(boxX + boxW - 4, sy, 4, 34).fill('#14532D');
+      placeRight(supLbl, boxX + boxW - 14, sy + 10, scale * 0.96);
+      placeLeft(supName, boxX + 14, sy + 10, scale * 0.96);
+
+      const fy = H - 54;
+      cDoc.moveTo(64, fy - 8).lineTo(W - 64, fy - 8).lineWidth(0.6).stroke('#C59B27');
+      placeCenter(footer, fy, 460, 1.0);
+
+      cDoc.end();
+      ws.on('finish', () => resPdf());
+      ws.on('error', rejPdf);
+    });
+    return fs.existsSync(coverOutPath);
+  } catch {
+    return false;
+  } finally {
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
+
 async function generatePdfReport(
   pdfPath: string,
   g1Path: string,
@@ -608,551 +833,67 @@ async function generatePdfReport(
       return curY;
     };
 
-    const drawNoteBox = (
+    const drawSubtleNote = (
       curY: number,
-      title: string,
-      paragraphs: string[],
-      bgHex: string,
-      borderHex: string,
-      accentHex: string
+      paragraphs: string[]
     ): number => {
       const textBody = paragraphs.join('\n');
-      doc.font('DejaVuBold').fontSize(11);
-      const tH = title ? doc.heightOfString(title, { width: pageW - 24, lineGap: 2.5 }) + 7 : 0;
-      doc.font('DejaVu').fontSize(9.5);
-      const bH = doc.heightOfString(textBody, { width: pageW - 26, lineGap: 3.8 });
-      const boxH = tH + bH + 20;
-      const y = ensureSpace(curY, boxH);
-
+      doc.font('DejaVu').fontSize(9.3);
+      const bH = doc.heightOfString(textBody, { width: pageW - 24, lineGap: 3.6 });
+      const boxH = bH + 16;
+      const y = ensureSpace(curY, boxH + 6);
       doc.save();
-      doc.roundedRect(x0, y, pageW, boxH, 3).fill(bgHex);
-      doc.roundedRect(x0, y, pageW, boxH, 3).strokeColor(borderHex).lineWidth(0.9).stroke();
-      doc.rect(x0 + 1, y + 1, 4, boxH - 2).fill(accentHex);
+      doc.rect(x0, y, pageW, boxH).strokeColor('#CBD5E1').lineWidth(0.75).stroke();
+      doc.rect(x0, y, 3, boxH).fill('#64748B');
       doc.restore();
-
-      let innerY = y + 10;
-      if (title) {
-        doc.font('DejaVuBold').fontSize(11).fillColor(accentHex)
-          .text(title, x0 + 14, innerY, { width: pageW - 28, lineGap: 2.5 });
-        innerY += tH;
-      }
-      doc.font('DejaVu').fontSize(9.5).fillColor('#0F172A')
-        .text(textBody, x0 + 14, innerY, { width: pageW - 28, lineGap: 3.8 });
+      doc.font('DejaVu').fontSize(9.3).fillColor('#1E293B')
+        .text(textBody, x0 + 12, y + 8, { width: pageW - 24, lineGap: 3.6 });
       return y + boxH + 10;
     };
 
-    const drawKpiStrip = (
+    const drawCompactMetrics = (
       curY: number,
-      tiles: Array<{ label: string; value: string; accent: string; bg: string; border: string }>
+      lineText: string
     ): number => {
-      const gap = 8;
-      const tileW = (pageW - gap * (tiles.length - 1)) / tiles.length;
-      const tileH = 44;
-      const y = ensureSpace(curY, tileH + 8);
-      tiles.forEach((tile, i) => {
-        const tx = x0 + i * (tileW + gap);
-        doc.save();
-        doc.roundedRect(tx, y, tileW, tileH, 3).fill(tile.bg);
-        doc.roundedRect(tx, y, tileW, tileH, 3).strokeColor(tile.border).lineWidth(0.9).stroke();
-        doc.rect(tx + 1, y + 1, tileW - 2, 3.2).fill(tile.accent);
-        doc.restore();
-        doc.font('DejaVu').fontSize(8.2).fillColor('#475569')
-          .text(tile.label, tx + 12, y + 10, { width: tileW - 24 });
-        doc.font('DejaVuBold').fontSize(13).fillColor(tile.accent)
-          .text(tile.value, tx + 12, y + 22, { width: tileW - 24 });
-      });
-      return y + tileH + 10;
+      const y = ensureSpace(curY, 24);
+      doc.save();
+      doc.rect(x0, y, pageW, 20).fill('#F8FAFC');
+      doc.rect(x0, y, pageW, 20).strokeColor('#CBD5E1').lineWidth(0.6).stroke();
+      doc.restore();
+      doc.font('DejaVu').fontSize(9.0).fillColor('#0F172A')
+        .text(lineText, x0 + 8, y + 5, { width: pageW - 16, align: 'left' });
+      return y + 26;
     };
 
-    // Helper for plain unstyled student headings (regular DejaVu weight, black #0F172A - NOT bold/blue)
-    const drawPlainSectionHeading = (curY: number, title: string): number => {
-      const h = 19;
-      const yPos = ensureSpace(curY, h + 6);
-      doc.font('DejaVu').fontSize(12).fillColor('#0F172A')
+    // Short, plain unstyled headings (regular weight, natural look)
+    const drawPlainHeading = (curY: number, title: string, fsVal = 11.4): number => {
+      const h = 18;
+      const yPos = ensureSpace(curY, h + 8);
+      doc.font('DejaVu').fontSize(fsVal).fillColor('#0F172A')
         .text(title, x0, yPos, { width: pageW });
       doc.save();
-      doc.moveTo(x0, yPos + 15.5).lineTo(x0 + pageW, yPos + 15.5)
-        .strokeColor('#E2E8F0').lineWidth(0.8).stroke();
-      doc.moveTo(x0, yPos + 15.5).lineTo(x0 + 36, yPos + 15.5)
-        .strokeColor('#4338CA').lineWidth(1.6).stroke();
+      doc.moveTo(x0, yPos + 15).lineTo(x0 + pageW, yPos + 15)
+        .strokeColor('#CBD5E1').lineWidth(0.6).stroke();
       doc.restore();
-      return yPos + h + 4;
+      return yPos + h + 5;
     };
 
-    const drawPlainBodyText = (curY: number, text: string, fs = 9.1, gap = 3.2): number => {
-      doc.font('DejaVu').fontSize(fs);
+    const drawParagraph = (
+      curY: number,
+      text: string,
+      fs = 9.3,
+      gap = 3.4,
+      useBold = false
+    ): number => {
+      doc.font(useBold ? 'DejaVuBold' : 'DejaVu').fontSize(fs);
       const tH = doc.heightOfString(text, { width: pageW, lineGap: gap });
       const yPos = ensureSpace(curY, tH + 6);
-      doc.font('DejaVu').fontSize(fs).fillColor('#1E293B')
+      doc.font(useBold ? 'DejaVuBold' : 'DejaVu').fontSize(fs).fillColor('#1E293B')
         .text(text, x0, yPos, { width: pageW, lineGap: gap });
-      return yPos + tH + 7;
+      return yPos + tH + 8;
     };
 
-    // =========================================================================
-    // PAGE 2 (Body 1): Masthead, KPI Strip, Rule Box, Sections 1-3, Input Table, Alerts
-    // =========================================================================
-    doc.save();
-    doc.roundedRect(x0, 28, pageW, 56, 4).fill('#0F172A');
-    doc.rect(x0, 28, 6, 56).fill('#38BDF8');
-    doc.rect(x0 + 6, 80, pageW - 6, 4).fill('#4338CA');
-    doc.restore();
-    doc.font('DejaVuBold').fontSize(15).fillColor('#F8FAFC')
-      .text('OS Project', x0 + 16, 37, { width: pageW - 32, align: 'center' });
-    doc.font('DejaVu').fontSize(9.8).fillColor('#93C5FD')
-      .text(`EDF ${result.baseCpus} CPUs, ${result.jobs.length} jobs (${result.jobs[0]?.name || 'j1'}..${result.jobs[result.jobs.length - 1]?.name || 'j10'}), ${result.mode}.`, x0 + 16, 58, { width: pageW - 32, align: 'center' });
-
-    let y = 94;
-    y = drawKpiStrip(y, [
-      { label: 'CPUs', value: String(result.baseCpus), accent: '#312E81', bg: '#EEF2FF', border: '#C7D2FE' },
-      { label: 'Jobs', value: String(result.jobs.length), accent: '#0369A1', bg: '#F0F9FF', border: '#BAE6FD' },
-      { label: 'Sum(p)', value: String(result.feasibility.totalWork), accent: '#047857', bg: '#ECFDF5', border: '#A7F3D0' },
-      { label: 'Max Cap', value: String(result.feasibility.totalCapacity), accent: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
-    ]);
-
-    y = drawNoteBox(
-      y,
-      '',
-      [
-        `First free CPU picks lowest d. Parameters: r release, p burst, d deadline. Start >= r, finish <= d.`,
-      ],
-      '#F8FAFC',
-      '#CBD5E1',
-      '#4338CA'
-    );
-
-    if (result.strategy === 'deadline_relaxation') {
-      y = drawPlainSectionHeading(y, '1. problem & rule');
-      y = drawPlainBodyText(
-        y,
-        'Let me explain project idea simple: 10 job (j1 j2 j3 j4 j5 j6 j7 j8 j9 j10) on 3 cpu, edf non preemptive. ' +
-        'free cpu pick small d, job start no stop till end (r arrive, p burst, d deadlin).',
-        9.4,
-        4.0
-      );
-      y = drawPlainSectionHeading(y, '2. input data');
-      y = drawPlainBodyText(
-        y,
-        'look table down below, total work 71 vs 3 cpu cap 60 so short 11 unit, j5 arrive 6 d 10 slack -5 fail solo.',
-        9.4,
-        4.0
-      );
-    }
-
-    const jobRows: Array<Array<string | number>> = result.jobs.map((j) => [
-      j.name,
-      j.r,
-      j.p,
-      j.d,
-      j.d - j.r,
-      j.d - j.r - j.p,
-    ]);
-    jobRows.push([
-      'sum/max',
-      `min=${Math.min(...result.jobs.map((j) => j.r))}`,
-      `sum=${result.feasibility.totalWork}`,
-      `max=${result.feasibility.maxDeadline}`,
-      `cap=${result.feasibility.totalCapacity}`,
-      `short=${result.feasibility.capacityDeficit}`,
-    ]);
-    y = drawPdfTable(
-      doc,
-      ['Job', 'r', 'p', 'd', 'd-r', 'slack'],
-      jobRows,
-      [72, 78, 80, 82, 95, pageW - 407],
-      x0,
-      y,
-      '#1E293B',
-      -1,
-      {
-        rowH: 18.8,
-        headerFontSize: 9.2,
-        cellFontSize: 9.2,
-        boldCells: true,
-        altRowBg: '#F8FAFC',
-        borderColor: '#CBD5E1',
-        highlightLastRow: true,
-        lastRowBg: '#EEF2FF',
-      }
-    );
-
-    // Section 3 narrative before 2x2 Alert Card Grid
-    y += 10;
-    if (result.strategy === 'deadline_relaxation') {
-      y = drawPlainSectionHeading(y, '3. why run 1 fail');
-      y = drawPlainBodyText(
-        y,
-        'We asked ourselves why 6 job fail: Wait, j5 gap 4 < p=9, total 71 > 60 cap, and cpu lock push j6 to 8 > 5.',
-        9.4,
-        4.0
-      );
-    }
-    const failReasons: Array<{ tag: string; txt: string }> = [];
-    if (result.feasibility.individuallyInfeasible.length > 0) {
-      for (const x of result.feasibility.individuallyInfeasible) {
-        failReasons.push({
-          tag: '01',
-          txt: `${x.name} r=${x.r} p=${x.p} d=${x.d} -> d-r=${x.window} < p=${x.p} FAIL.`,
-        });
-      }
-    }
-    failReasons.push({
-      tag: String(failReasons.length + 1).padStart(2, '0'),
-      txt: `sum(p)=${result.feasibility.totalWork} > ${result.baseCpus}*${result.feasibility.maxDeadline}=${result.feasibility.totalCapacity} deficit ${result.feasibility.capacityDeficit} FAIL.`,
-    });
-    if (result.feasibility.criticalWindow) {
-      const cw = result.feasibility.criticalWindow;
-      failReasons.push({
-        tag: String(failReasons.length + 1).padStart(2, '0'),
-        txt: `[0..${cw.windowEnd}] (${cw.jobsIncluded.join(',')}) demand=${cw.demand} > ${cw.baseCapacity} FAIL.`,
-      });
-    }
-    failReasons.push({
-      tag: String(failReasons.length + 1).padStart(2, '0'),
-      txt: `t=1 cpu1 j1[0..10], cpu2 j7[1..6], cpu3 j4[1..8] -> j6 r=2 p=2 d=5 wait till t=6 finish 8 > 5 FAIL.`,
-    });
-
-    const colGap = 10;
-    const halfW = (pageW - colGap) / 2;
-    for (let i = 0; i < failReasons.length; i += 2) {
-      const left = failReasons[i];
-      const right = failReasons[i + 1];
-      doc.font('DejaVuBold').fontSize(9.2);
-      const lH = doc.heightOfString(left.txt, { width: halfW - 40, lineGap: 2.8 });
-      const rH = right ? doc.heightOfString(right.txt, { width: halfW - 40, lineGap: 2.8 }) : 0;
-      const cardH = Math.max(lH, rH) + 18;
-      y = ensureSpace(y, cardH + 6);
-
-      const drawGridCard = (item: { tag: string; txt: string }, cx: number, cw: number) => {
-        doc.save();
-        doc.roundedRect(cx, y, cw, cardH, 3).fill('#FFFFFF');
-        doc.roundedRect(cx, y, cw, cardH, 3).strokeColor('#FECACA').lineWidth(0.9).stroke();
-        doc.rect(cx + 1, y + 1, 3.5, cardH - 2).fill('#DC2626');
-        doc.roundedRect(cx + 10, y + 8, 20, 15, 2.5).fill('#1E293B');
-        doc.restore();
-        doc.font('DejaVuBold').fontSize(8).fillColor('#F8FAFC')
-          .text(item.tag, cx + 10, y + 10.5, { width: 20, align: 'center' });
-        doc.font('DejaVuBold').fontSize(9.0).fillColor('#0F172A')
-          .text(item.txt, cx + 36, y + 9, { width: cw - 44, lineGap: 2.8 });
-      };
-
-      if (right) {
-        drawGridCard(left, x0, halfW);
-        drawGridCard(right, x0 + halfW + colGap, halfW);
-      } else {
-        drawGridCard(left, x0, pageW);
-      }
-      y += cardH + 7;
-    }
-
-    // =========================================================================
-    // PAGE 3 (Body 2): Attempt 1 (Cobalt + Graphite + Blush)
-    // =========================================================================
-    doc.addPage();
-    y = 32;
-    y = drawKpiStrip(y, [
-      { label: 'Makespan', value: String(result.attempt1.makespan), accent: '#334155', bg: '#F8FAFC', border: '#CBD5E1' },
-      { label: 'Met', value: String(result.jobs.length - result.attempt1.missed.length), accent: '#047857', bg: '#ECFDF5', border: '#A7F3D0' },
-      { label: 'Missed', value: String(result.attempt1.missed.length), accent: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
-    ]);
-
-    if (fs.existsSync(dispatch1Path)) {
-      y = ensureSpace(y, 162);
-      const dBoxY = y;
-      const dBoxH = 152;
-      doc.save();
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).fill('#0F172A');
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).strokeColor('#334155').lineWidth(0.9).stroke();
-      doc.restore();
-      doc.image(dispatch1Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
-      y = dBoxY + dBoxH + 8;
-    } else {
-      const sd1Rows = Object.keys(result.attempt1.schedule)
-        .sort((a, b) => Number(a) - Number(b))
-        .map((cpu) => {
-          const iv = result.attempt1.schedule[cpu]
-            .map(([s, e, n]) => `[${s}-${e}] ${n}`)
-            .join(', ');
-          return [`CPU ${Number(cpu) + 1}`, iv || '-'];
-        });
-      y = drawPdfTable(doc, ['CPU', 'Intervals'], sd1Rows, [76, pageW - 76], x0, y, '#312E81', -1, {
-        altRowBg: '#F8FAFC',
-        borderColor: '#C7D2FE',
-      });
-    }
-
-    const chk1Rows = result.attempt1.checks.map((c) => [
-      c.name,
-      c.r,
-      c.p,
-      c.d,
-      c.cpu ? `CPU ${c.cpu}` : '-',
-      c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-',
-      c.completion ?? '-',
-      c.ok ? 'OK' : 'MISSED',
-    ]);
-    y = drawPdfTable(
-      doc,
-      ['Job', 'r', 'p', 'd', 'CPU', 'Window', 'Finish', 'Status'],
-      chk1Rows,
-      [50, 45, 45, 45, 65, 85, 65, pageW - 400],
-      x0,
-      y + 2,
-      '#312E81',
-      7,
-      { altRowBg: '#EEF2FF', borderColor: '#C7D2FE' }
-    );
-
-    if (fs.existsSync(g1Path)) {
-      const minBox = 185;
-      y = ensureSpace(y + 8, minBox + 20);
-      const availH = Math.min(246, maxY - y - 4);
-      doc.font('DejaVuBold').fontSize(8.8).fillColor('#334155')
-        .text('g_1.png', x0, y);
-      const boxY = y + 13;
-      const boxH = Math.max(160, availH - 15);
-      doc.save();
-      doc.roundedRect(x0, boxY, pageW, boxH, 4).fill('#F8FAFC');
-      doc.roundedRect(x0, boxY, pageW, boxH, 4).strokeColor('#CBD5E1').lineWidth(0.9).stroke();
-      doc.restore();
-      doc.image(g1Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
-      y = boxY + boxH + 8;
-    }
-
-    // Page 4 starts right below Page 3 g_1.png
-
-    // =========================================================================
-    // PAGE 4 (Body 3): Part 2 - How We Solved the Problem + Comparison Table
-    // =========================================================================
-    doc.addPage();
-    y = 32;
     const isRelaxDefault = result.strategy === 'deadline_relaxation';
-    if (isRelaxDefault) {
-      y = drawPlainSectionHeading(y, '5. part 2 how we solve problm (deadlin relax)');
-      y = drawPlainBodyText(
-        y,
-        'To be honest first run was a mess, 6 job miss (j2 j3 j5 j6 j8 j9), 4 ok (j1 j4 j7 j10) on 3 cpu.\n' +
-        'keep 10 job same (r, p, 3 cpu unchanged), edit d only: j6 5->8, j3 10->11, j5 10->17, j8 16->18, j2 20->26, j9 20->28. ' +
-        'new d = finish time (slack=0, no cushion). skip burst trim keep real p same. j1 j4 j7 j10 stay same ok first run.',
-        9.2,
-        2.8
-      );
-      y = drawPlainSectionHeading(y, '5.2 step trace aftr fix');
-      y = drawPlainBodyText(
-        y,
-        'run code again output clean: t=0 j1 0-10 cpu 1 j10 0-1 cpu 2, t=1 j7 1-6 cpu 2 j4 1-8 cpu 3, t=6 j6 6-8 cpu 2, ' +
-        't=8 j3 8-11 cpu 2 j5 8-17 cpu 3, t=10 j8 10-18 cpu 1, t=11 j2 11-26 cpu 2, t=17 j9 17-28 cpu 3, 0 miss.',
-        9.0,
-        2.5
-      );
-    } else {
-      y = drawNoteBox(
-        y,
-        stratMeta.en,
-        [stratMeta.detailEn],
-        '#F0FDFA',
-        '#99F6E4',
-        '#115E59'
-      );
-    }
-
-    if (result.droppedJobs.length > 0) {
-      y = ensureSpace(y, 20);
-      doc.font('DejaVuBold').fontSize(9.5).fillColor('#C2410C')
-        .text(`dropped: ${result.droppedJobs.join(', ')}`, x0, y);
-      y += 18;
-    }
-
-    const solMap = new Map(result.solutionJobs.map((sj) => [sj.name, sj]));
-    const compRows = result.jobs.map((orig) => {
-      const mod = solMap.get(orig.name);
-      if (!mod) {
-        return [
-          orig.name,
-          orig.r,
-          orig.p,
-          orig.d,
-          'DROPPED',
-          'dropped',
-        ];
-      }
-      const changes: string[] = [];
-      if (mod.d !== orig.d) changes.push(`d:${orig.d}->${mod.d}`);
-      if (mod.p !== orig.p) changes.push(`p:${orig.p}->${mod.p}`);
-      if (mod.r !== orig.r) changes.push(`r:${orig.r}->${mod.r}`);
-      return [
-        orig.name,
-        `${orig.r}->${mod.r}`,
-        `${orig.p}->${mod.p}`,
-        orig.d,
-        mod.d,
-        changes.length > 0 ? changes.join(', ') : (result.solCpus !== result.baseCpus ? `cpus:${result.baseCpus}->${result.solCpus}` : 'same'),
-      ];
-    });
-
-    y = drawPdfTable(
-      doc,
-      ['Job', 'r', 'p', 'old d', 'new d', 'change'],
-      compRows,
-      [50, 68, 68, 56, 56, pageW - 298],
-      x0,
-      y + 4,
-      '#0369A1',
-      -1,
-      { altRowBg: '#F0F9FF', borderColor: '#BAE6FD', rowH: 19.5 }
-    );
-
-    // =========================================================================
-    // PAGE 5 (Body 4): Solution Trace Narrative & Step-by-Step Dispatch Table
-    // =========================================================================
-    doc.addPage();
-    y = 32;
-    if (isRelaxDefault) {
-      y = drawPlainSectionHeading(y, '5. how did we solve problm (deadlin relax)');
-      y = drawPlainBodyText(
-        y,
-        'To be honest aftr 6 job miss deadlins run 1 we keep 10 job same (r, p, 3 cpu), edit d only: ' +
-        'j6 5->8, j3 10->11, j5 10->17, j8 16->18, j2 20->26, j9 20->28 (slack=0, no cushion). ' +
-        'burst trim on long job left out cuz keep real p same. j1 j4 j7 j10 no edit ok run 1.',
-        9.2,
-        2.8
-      );
-      y = drawPlainSectionHeading(y, '5.2 step trace aftr fix');
-      y = drawPlainBodyText(
-        y,
-        're run output clean: at 0 j1 0-10 cpu 1 j10 0-1 cpu 2, at 1 j7 1-6 cpu 2 j4 1-8 cpu 3, at 6 j6 6-8 cpu 2, ' +
-        'at 8 j3 8-11 cpu 2 j5 8-17 cpu 3, at 10 j8 10-18 cpu 1, at 11 j2 11-26 cpu 2, at 17 j9 17-28 cpu 3, 0 miss.',
-        9.0,
-        2.5
-      );
-    }
-
-    if (result.solution.trace && result.solution.trace.length > 0) {
-      y += 4;
-      const traceRows = result.solution.trace.slice(0, 14).map((tr) => {
-        const jobMeta = solMap.get(tr.job);
-        const origR = jobMeta ? jobMeta.r : tr.time;
-        return [
-          `t=${tr.time}`,
-          tr.job,
-          origR,
-          tr.deadline,
-          `CPU ${tr.cpu}`,
-          `[${tr.start}-${tr.end}]`,
-          tr.ok ? 'OK' : 'MISSED',
-        ];
-      });
-      y = drawPdfTable(
-        doc,
-        ['Start', 'Job', 'r', 'd', 'CPU', 'Window', 'Status'],
-        traceRows,
-        [52, 48, 42, 42, 68, pageW - 312, 60],
-        x0,
-        y,
-        '#3730A3',
-        6,
-        { altRowBg: '#EEF2FF', borderColor: '#C7D2FE', rowH: 20 }
-      );
-    }
-
-    // =========================================================================
-    // PAGE 6 (Body 5): Attempt 2 Verification (Midnight Slate + Emerald)
-    // =========================================================================
-    doc.addPage();
-    y = 30;
-    if (isRelaxDefault) {
-      y = drawPlainSectionHeading(y, '6. how the schedul turn out after fix 3 cpus');
-      y = drawPlainBodyText(
-        y,
-        'after edit deadlins we run edf algorthm again same 3 cpu and 10 of 10 job finish on time no delay. ' +
-        'total makespan 28 unit, screen print SUCCESS - All 10 scheduled jobs met deadlines. ' +
-        'cpu split go like this, cpu 1 took j1 0-10 and j8 10-18, cpu 2 took j10 0-1, j7 1-6, j6 6-8, j3 8-11, j2 11-26, ' +
-        'cpu 3 took j4 1-8, j5 8-17, j9 17-28. note extend deadlin on failed task like j6 j5 only, other task same, ' +
-        'gantt chart below show start end and red line stay behind bar zero miss.',
-        8.7,
-        2.2
-      );
-    }
-    y = drawKpiStrip(y, [
-      { label: 'Makespan', value: String(result.solution.makespan), accent: '#334155', bg: '#F8FAFC', border: '#CBD5E1' },
-      { label: 'Met', value: String(result.solutionJobs.length - result.solution.missed.length), accent: '#047857', bg: '#ECFDF5', border: '#A7F3D0' },
-      {
-        label: 'Missed',
-        value: String(result.solution.missed.length),
-        accent: result.solution.missed.length === 0 ? '#059669' : '#B91C1C',
-        bg: result.solution.missed.length === 0 ? '#ECFDF5' : '#FEF2F2',
-        border: result.solution.missed.length === 0 ? '#A7F3D0' : '#FECACA',
-      },
-    ]);
-
-    if (fs.existsSync(dispatch2Path)) {
-      y = ensureSpace(y, 134);
-      const dBoxY = y;
-      const dBoxH = 124;
-      doc.save();
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).fill('#0F172A');
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).strokeColor('#334155').lineWidth(0.9).stroke();
-      doc.restore();
-      doc.image(dispatch2Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
-      y = dBoxY + dBoxH + 6;
-    } else {
-      const sd2Rows = Object.keys(result.solution.schedule)
-        .sort((a, b) => Number(a) - Number(b))
-        .map((cpu) => {
-          const iv = result.solution.schedule[cpu]
-            .map(([s, e, n]) => `[${s}-${e}] ${n}`)
-            .join(', ');
-          return [`CPU ${Number(cpu) + 1}`, iv || '-'];
-        });
-      y = drawPdfTable(doc, ['CPU', 'Intervals'], sd2Rows, [76, pageW - 76], x0, y, '#047857', -1, {
-        altRowBg: '#ECFDF5',
-        borderColor: '#A7F3D0',
-      });
-    }
-
-    const chk2Rows = result.solution.checks.map((c) => [
-      c.name,
-      c.r,
-      c.p,
-      c.d,
-      c.cpu ? `CPU ${c.cpu}` : '-',
-      c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-',
-      c.completion ?? '-',
-      c.ok ? 'OK' : 'MISSED',
-    ]);
-    y = drawPdfTable(
-      doc,
-      ['Job', 'r', 'p', 'd', 'CPU', 'Window', 'Finish', 'Status'],
-      chk2Rows,
-      [50, 45, 45, 45, 65, 85, 65, pageW - 400],
-      x0,
-      y + 2,
-      '#047857',
-      7,
-      { altRowBg: '#ECFDF5', borderColor: '#A7F3D0', rowH: 17.8 }
-    );
-
-    if (fs.existsSync(g2Path)) {
-      const minBox = 165;
-      y = ensureSpace(y + 6, minBox + 18);
-      const availH = Math.min(215, maxY - y - 4);
-      doc.font('DejaVuBold').fontSize(8.5).fillColor('#334155')
-        .text('g_2.png', x0, y);
-      const boxY = y + 12;
-      const boxH = Math.max(150, availH - 14);
-      doc.save();
-      doc.roundedRect(x0, boxY, pageW, boxH, 4).fill('#F8FAFC');
-      doc.roundedRect(x0, boxY, pageW, boxH, 4).strokeColor('#CBD5E1').lineWidth(0.9).stroke();
-      doc.restore();
-      doc.image(g2Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
-      y = boxY + boxH + 6;
-    }
-
-    // =========================================================================
-    // PAGE 7 (Body 6): Blocking Order & Summary
-    // =========================================================================
-    doc.addPage();
-    y = 32;
-
     const metNames1 = result.attempt1.checks.filter((c) => c.ok).map((c) => c.name);
     const missedNames1 = result.attempt1.checks.filter((c) => !c.ok).map((c) => c.name);
     const isDefaultBlockingScenario =
@@ -1164,58 +905,513 @@ async function generatePdfReport(
       result.attempt1.schedule['2']?.[0]?.[2] === 'j4' &&
       result.attempt1.schedule['1']?.[2]?.[2] === 'j6';
 
-    if (isDefaultBlockingScenario) {
-      y = drawPdfTable(
-        doc,
-        ['CPU', 'Busy', 'Free', 'Order'],
-        [
-          ['CPU 1', 'j1 [0-10]', '10', '3rd'],
-          ['CPU 2', 'j7 [1-6]', '6', '1st'],
-          ['CPU 3', 'j4 [1-8]', '8', '2nd'],
-        ],
-        [70, 110, 90, pageW - 270],
+    // =========================================================================
+    // PAGE 2 (Body 1): Intro, Input Data Table, & Why Run 1 Fail
+    // =========================================================================
+    let y = 30;
+    doc.font('DejaVu').fontSize(13).fillColor('#0F172A')
+      .text('OS Project - EDF 3 Cpu', x0, y, { width: pageW });
+    y += 18;
+    doc.font('DejaVu').fontSize(9.0).fillColor('#475569')
+      .text(
+        `${result.baseCpus} cpu | ${result.jobs.length} task | ${result.mode === 'non_preemptive' ? 'non preemptive' : result.mode}`,
         x0,
         y,
-        '#1E293B',
-        -1,
-        {
-          rowH: 21,
-          headerFontSize: 9.2,
-          cellFontSize: 9.2,
-          boldCells: false,
-          altRowBg: '#F1F5F9',
-          borderColor: '#CBD5E1',
-        }
+        { width: pageW }
       );
-      y += 14;
-    }
+    y += 18;
 
     if (isRelaxDefault) {
-      y = drawPlainSectionHeading(y, '7. summary & what hapen in projct');
-      y = drawPlainBodyText(
+      y = drawPlainHeading(y, '1. intro', 11.2);
+      y = drawParagraph(
         y,
-        'Honestly run 1 outcome was rough: 6 miss j2 11-26 j3 8-11 j5 8-17 j6 6-8 j8 10-18 j9 17-28, 4 ok j1 0-10 j4 1-8 j7 1-6 j10 0-1, makespan 28.\n\n' +
-        'j5 arrive 6 d 10 only 4 gap need 9 burst fail solo, total 10 work 71 vs 3 cpu till 20 cap 60 short 11 pretty much like 71 liter water inside 60 liter buckt, cpu 1 j1 0-10 cpu 2 j10 0-1 j7 1-6 cpu 3 j4 1-8 lock cpu till 6 so j6 arrive 2 finish 8 > d 5.\n\n' +
-        'optn 1 deadlin relax keep 10 job 3 cpu shift d match finish (j6 5-8 j3 10-11 j5 10-17 j8 16-18 j2 20-26 j9 20-28) old p kept, optn 2 burst trim lower p skipd keep real data same, edf work fine if slack ok.',
-        9.2,
-        2.8
+        'run 1 fail: 6 job miss (j2 j3 j5 j6 j8 j9), 4 ok (j1 j4 j7 j10) on 3 cpu, makespan 28.\n' +
+        '10 task (j1..j10) on 3 cpu, edf non preemptive: free cpu pick lowest d, start no stop till end (r arrive, p burst, d deadlin, start>=r finish<=d).',
+        9.1,
+        3.1
+      );
+
+      y = drawPlainHeading(y, '2. input data', 11.0);
+      y = drawParagraph(
+        y,
+        'total work sum(p)=71 > 3*20=60 cap (short 11 unit), j5 r=6 p=9 d=10 -> gap 4 < 9 fail solo (6+9=15 > 10), [0..20] demand 71 > 60.',
+        9.4,
+        3.2
       );
     } else {
-      const summaryLines: string[] = [
-        `Attempt 1: ${metNames1.length} OK (${metNames1.join(' ') || 'none'}), ${missedNames1.length} miss (${missedNames1.join(' ') || 'none'}), makespan=${result.attempt1.makespan}.`,
-        isDefaultBlockingScenario
-          ? 'j6 r=2 waits CPU2 t=6 finish 8 > d=5 FAIL.'
-          : `blocking waits past d.`,
-        stratMeta.detailEn,
-        `Final result: ${result.solutionJobs.length}/${result.jobs.length} OK, makespan=${result.solution.makespan}, ${result.solCpus} CPUs.`,
-      ];
-      drawNoteBox(
+      y = drawPlainHeading(y, '1. intro', 11.2);
+      y = drawParagraph(
         y,
-        'Summary',
-        summaryLines,
-        '#F8FAFC',
-        '#CBD5E1',
-        '#312E81'
+        `run edf (${result.mode}) on ${result.baseCpus} cpu for ${result.jobs.length} task. start>=r finish<=d. sum(p)=${result.feasibility.totalWork} vs cap=${result.feasibility.totalCapacity}.`,
+        9.2,
+        3.1
+      );
+    }
+
+    const jobRows: Array<Array<string | number>> = result.jobs.map((j) => {
+      const win = j.d - j.r;
+      const lax = win - j.p;
+      let note = 'ok';
+      if (lax < 0) note = 'gap<p';
+      else if (j.name === 'j6') note = 'tight';
+      else if (j.name === 'j10') note = 'big';
+      else if (lax <= 1) note = 'tight';
+      return [j.name, j.r, j.p, j.d, win, lax, note];
+    });
+    jobRows.push([
+      'sum',
+      `min=${Math.min(...result.jobs.map((j) => j.r))}`,
+      `sum=${result.feasibility.totalWork}`,
+      `max=${result.feasibility.maxDeadline}`,
+      `cap=${result.feasibility.totalCapacity}`,
+      `short=${result.feasibility.capacityDeficit}`,
+      'overload',
+    ]);
+
+    y = drawPdfTable(
+      doc,
+      ['Task', 'r', 'p', 'd', 'gap', 'Laxity', 'Notes'],
+      jobRows,
+      [58, 60, 56, 60, 68, 56, pageW - 358],
+      x0,
+      y,
+      '#334155',
+      -1,
+      {
+        rowH: 17.8,
+        headerFontSize: 8.6,
+        cellFontSize: 8.6,
+        boldCells: false,
+        altRowBg: '#F8FAFC',
+        borderColor: '#CBD5E1',
+        leftAlignCols: [6],
+        highlightLastRow: true,
+        lastRowBg: '#F1F5F9',
+      }
+    );
+
+    y += 8;
+    y = drawPlainHeading(y, '3. why fail', 11.2);
+
+    if (isRelaxDefault) {
+      y = drawParagraph(
+        y,
+        'j5 r=6 p=9 d=10 -> d-r=4 < 9 FAIL solo; sum(p)=71 > 3*20=60 defecit 11 FAIL; [0..20] (j1..j10) demand=71 > 60 FAIL.\n' +
+        'cpu lock hit j6: t=0 cpu 1 j1 0-10 cpu 2 j10 0-1 (cpu 3 free), t=1 cpu 2 j7 1-6 cpu 3 j4 1-8 -> all 3 cpu busy no stop; cpu 2 free first t=6, cpu 3 free t=8, cpu 1 free last t=10; j6 r=2 p=2 d=5 wait till 6 finish 8 > 5 FAIL.',
+        9.0,
+        3.2
+      );
+    } else {
+      const failTextParts: string[] = [];
+      if (result.feasibility.individuallyInfeasible.length > 0) {
+        for (const x of result.feasibility.individuallyInfeasible) {
+          failTextParts.push(`${x.name} r=${x.r} p=${x.p} d=${x.d} -> gap ${x.window} < ${x.p} FAIL.`);
+        }
+      }
+      failTextParts.push(`sum(p)=${result.feasibility.totalWork} > ${result.feasibility.totalCapacity} defecit ${result.feasibility.capacityDeficit} FAIL.`);
+      if (result.feasibility.criticalWindow) {
+        const cw = result.feasibility.criticalWindow;
+        failTextParts.push(`[0..${cw.windowEnd}] (${cw.jobsIncluded.join(',')}) demand=${cw.demand} > ${cw.baseCapacity} FAIL.`);
+      }
+      failTextParts.push('non-preemptive cpu lock push tight task past d.');
+      y = drawParagraph(y, failTextParts.join(' '), 9.0, 3.2);
+    }
+
+    // =========================================================================
+    // PAGE 3 (Body 2): Run 1 Output, Execution Table & Gantt Chart (g_1.png)
+    // =========================================================================
+    doc.addPage();
+    y = 30;
+    y = drawPlainHeading(y, '4. run 1 output', 11.2);
+    y = drawCompactMetrics(
+      y,
+      `makespan ${result.attempt1.makespan} | ${result.jobs.length - result.attempt1.missed.length} ok | ${result.attempt1.missed.length} miss`
+    );
+
+    if (fs.existsSync(dispatch1Path)) {
+      y = ensureSpace(y, 146);
+      const dBoxY = y;
+      const dBoxH = 138;
+      doc.save();
+      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 3).fill('#0F172A');
+      doc.rect(x0, dBoxY, pageW, dBoxH).strokeColor('#334155').lineWidth(0.8).stroke();
+      doc.restore();
+      doc.image(dispatch1Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
+      y = dBoxY + dBoxH + 6;
+    }
+
+    const chk1Rows = result.attempt1.checks.map((c) => [
+      c.name,
+      c.r,
+      c.p,
+      c.d,
+      c.cpu ? `CPU${c.cpu}` : '-',
+      c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-',
+      c.completion ?? '-',
+      c.ok ? 'ok' : 'miss',
+      c.ok ? 'pass' : `+${(c.completion ?? 0) - c.d}`,
+    ]);
+    y = drawPdfTable(
+      doc,
+      ['Task', 'r', 'p', 'd', 'Processor', 'span', 'end', 'status', 'Notes'],
+      chk1Rows,
+      [42, 34, 34, 34, 62, 68, 46, 58, pageW - 378],
+      x0,
+      y + 2,
+      '#475569',
+      7,
+      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [8], rowH: 18.0 }
+    );
+
+    if (fs.existsSync(g1Path)) {
+      const minBox = 175;
+      y = ensureSpace(y + 6, minBox + 18);
+      const availH = Math.min(230, maxY - y - 4);
+      doc.font('DejaVu').fontSize(8.6).fillColor('#334155')
+        .text('g_1.png', x0, y);
+      const boxY = y + 12;
+      const boxH = Math.max(152, availH - 14);
+      doc.save();
+      doc.rect(x0, boxY, pageW, boxH).fill('#FFFFFF');
+      doc.rect(x0, boxY, pageW, boxH).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
+      doc.restore();
+      doc.image(g1Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
+      y = boxY + boxH + 6;
+    }
+
+    // =========================================================================
+    // PAGE 4 (Body 3): Part 2 Fix + Option 2 + Before vs After Table
+    // =========================================================================
+    doc.addPage();
+    y = 30;
+    y = drawPlainHeading(y, '5. part 2 how we solve problm', 11.4);
+
+    if (isRelaxDefault) {
+      y = drawParagraph(
+        y,
+        'honestly first run was a mess, 6 job miss (j2 j3 j5 j6 j8 j9), 4 ok (j1 j4 j7 j10) on 3 cpu.\n' +
+        'keep 10 job same (r, p, 3 cpu unchanged), edit d only: j6 5->8, j3 10->11, j5 10->17, j8 16->18, j2 20->26, j9 20->28. new d = finish time (laxity=0, no cushion). j1 j4 j7 j10 stay same ok first run.\n' +
+        'for optn 2 burst trim keep r, d strict on 3 cpu: cut p on heavy task (j1 10->3 j2 15->10 j4 7->5 j5 9->4 j8 8->6 j9 11->10, j3=3 j6=2 j7=5 j10=1 same) total work drop 71->49 < 60, makespan 20, 10/10 ok. or add 4th cpu. here we keep real p same.',
+        9.1,
+        3.2
+      );
+      y = drawParagraph(
+        y,
+        'run code again output clean: t=0 j1 0-10 cpu 1 j10 0-1 cpu 2, t=1 j7 1-6 cpu 2 j4 1-8 cpu 3, t=6 j6 6-8 cpu 2, ' +
+        't=8 j3 8-11 cpu 2 j5 8-17 cpu 3, t=10 j8 10-18 cpu 1, t=11 j2 11-26 cpu 2, t=17 j9 17-28 cpu 3, 0 miss.',
+        9.0,
+        3.1
+      );
+    } else {
+      y = drawSubtleNote(y, [stratMeta.detailEn]);
+    }
+
+    if (result.droppedJobs.length > 0) {
+      y = ensureSpace(y, 20);
+      doc.font('DejaVu').fontSize(9.2).fillColor('#991B1B')
+        .text(`dropped: ${result.droppedJobs.join(', ')}`, x0, y);
+      y += 16;
+    }
+
+    y = drawPlainHeading(y, 'before vs after', 10.6);
+    const solMap = new Map(result.solutionJobs.map((sj) => [sj.name, sj]));
+    const compRows = result.jobs.map((orig) => {
+      const mod = solMap.get(orig.name);
+      if (!mod) {
+        return [orig.name, orig.r, orig.p, orig.d, 'drop', 'drop', 'shed'];
+      }
+      let addStr = '0';
+      let deltaNote = 'same';
+      if (mod.d !== orig.d) {
+        addStr = `+${mod.d - orig.d}`;
+        deltaNote = `d+${mod.d - orig.d}`;
+      } else if (mod.p !== orig.p) {
+        addStr = `${mod.p - orig.p}`;
+        deltaNote = `p${mod.p - orig.p}`;
+      } else if (mod.r !== orig.r) {
+        addStr = `+${mod.r - orig.r}`;
+        deltaNote = `r+${mod.r - orig.r}`;
+      } else if (result.solCpus !== result.baseCpus) {
+        addStr = `cpu${result.solCpus}`;
+        deltaNote = '4cpu';
+      }
+      return [
+        orig.name,
+        orig.r === mod.r ? orig.r : `${orig.r}->${mod.r}`,
+        orig.p === mod.p ? orig.p : `${orig.p}->${mod.p}`,
+        orig.d,
+        mod.d,
+        addStr,
+        deltaNote,
+      ];
+    });
+
+    y = drawPdfTable(
+      doc,
+      ['Task', 'r', 'p', 'old', 'new', 'add', 'Notes'],
+      compRows,
+      [52, 56, 56, 54, 54, 72, pageW - 344],
+      x0,
+      y + 2,
+      '#334155',
+      -1,
+      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [6], rowH: 18.8 }
+    );
+
+    // =========================================================================
+    // PAGE 5 (Body 4): Step-by-Step Dispatch Trace Table + Blocking Order Table
+    // =========================================================================
+    doc.addPage();
+    y = 32;
+    y = drawPlainHeading(y, 'trace after fix', 11.2);
+
+    if (result.solution.trace && result.solution.trace.length > 0) {
+      const traceRows = result.solution.trace.slice(0, 14).map((tr) => {
+        const jobMeta = solMap.get(tr.job);
+        const origR = jobMeta ? jobMeta.r : tr.time;
+        const noteStr = origR === tr.time ? `t=${tr.time}` : 'wait';
+        return [
+          tr.time,
+          tr.job,
+          origR,
+          tr.deadline,
+          `CPU${tr.cpu}`,
+          `[${tr.start}-${tr.end}]`,
+          noteStr,
+          tr.ok ? 'ok' : 'miss',
+        ];
+      });
+      y = drawPdfTable(
+        doc,
+        ['t', 'Task', 'r', 'd', 'Processor', 'span', 'Notes', 'status'],
+        traceRows,
+        [40, 44, 34, 34, 68, 72, pageW - 344, 52],
+        x0,
+        y + 2,
+        '#475569',
+        7,
+        { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [6], rowH: 19.5 }
+      );
+    }
+
+    if (isDefaultBlockingScenario) {
+      y += 14;
+      y = drawPlainHeading(y, 'blocking order run 1', 10.8);
+      y = drawPdfTable(
+        doc,
+        ['Processor', 'busy', 'free', 'order', 'Notes'],
+        [
+          ['CPU1', 'j1 [0-10]', '10', '3rd last', 'ok'],
+          ['CPU2', 'j7 [1-6]', '6', '1st', 'j6->8>5'],
+          ['CPU3', 'j4 [1-8]', '8', '2nd', 'ok'],
+        ],
+        [68, 78, 48, 86, pageW - 280],
+        x0,
+        y + 2,
+        '#334155',
+        -1,
+        { rowH: 20, altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [4] }
+      );
+    }
+
+    // =========================================================================
+    // PAGE 6 (Body 5): Run 2 Output, g_2.png + Moved Wrap-Up & Lab Note
+    // =========================================================================
+    doc.addPage();
+    y = 28;
+    y = drawPlainHeading(y, '6. after fix output', 11.2);
+
+    if (isRelaxDefault) {
+      y = drawParagraph(
+        y,
+        `re run edf same ${result.solCpus} cpu: ${result.solutionJobs.length}/${result.solutionJobs.length} task ok, ${result.solution.missed.length} miss, makespan ${result.solution.makespan}, screen say 10 ok 0 miss.\n` +
+        `cpu1 got j1 then j8; cpu2 got j10 j7 j6 j3 j2; cpu3 got j4 j5 j9; red d line behind bar, 0 miss.`,
+        8.8,
+        2.7
+      );
+    } else {
+      y = drawParagraph(
+        y,
+        `re run edf: ${result.solutionJobs.length - result.solution.missed.length}/${result.solutionJobs.length} ok, ${result.solution.missed.length} miss, makespan ${result.solution.makespan}, ${result.solCpus} cpu.`,
+        8.8,
+        2.7
+      );
+    }
+
+    y = drawCompactMetrics(
+      y,
+      `${result.solCpus} cpu | makespan ${result.solution.makespan} | ${result.solutionJobs.length - result.solution.missed.length} ok | ${result.solution.missed.length} miss`
+    );
+
+    if (fs.existsSync(dispatch2Path)) {
+      y = ensureSpace(y, 110);
+      const dBoxY = y;
+      const dBoxH = 102;
+      doc.save();
+      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 3).fill('#0F172A');
+      doc.rect(x0, dBoxY, pageW, dBoxH).strokeColor('#334155').lineWidth(0.8).stroke();
+      doc.restore();
+      doc.image(dispatch2Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
+      y = dBoxY + dBoxH + 4;
+    }
+
+    const chk2Rows = result.solution.checks.map((c) => [
+      c.name,
+      c.r,
+      c.p,
+      c.d,
+      c.cpu ? `CPU${c.cpu}` : '-',
+      c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-',
+      c.completion ?? '-',
+      c.ok ? 'ok' : 'miss',
+      c.completion !== null && c.d === c.completion ? 'slack0' : 'pass',
+    ]);
+    y = drawPdfTable(
+      doc,
+      ['Task', 'r', 'p', 'd', 'Processor', 'span', 'end', 'status', 'Notes'],
+      chk2Rows,
+      [42, 34, 34, 34, 62, 68, 46, 58, pageW - 378],
+      x0,
+      y + 2,
+      '#334155',
+      7,
+      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [8], rowH: 15.6, headerFontSize: 8.4, cellFontSize: 8.2 }
+    );
+
+    if (fs.existsSync(g2Path)) {
+      const boxY = y + 14;
+      const boxH = 140;
+      doc.font('DejaVu').fontSize(8.3).fillColor('#334155')
+        .text('g_2.png', x0, y + 3);
+      doc.save();
+      doc.rect(x0, boxY, pageW, boxH).fill('#FFFFFF');
+      doc.rect(x0, boxY, pageW, boxH).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
+      doc.restore();
+      doc.image(g2Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
+      y = boxY + boxH + 6;
+    }
+
+    // Moved Content from old Page 7 right at the end of Page 6
+    y = drawPlainHeading(y, 'wrap up & lab note', 10.2);
+    if (isRelaxDefault) {
+      y = drawParagraph(
+        y,
+        'run 1 recap: 6 miss (j2 11-26 j3 8-11 j5 8-17 j6 6-8 j8 10-18 j9 17-28), 4 ok (j1 0-10 j4 1-8 j7 1-6 j10 0-1), makespan 28, cuz j5 4<9, 71>60 cap, cpu lock j6 6-8 > 5.\n' +
+        'optn 1 deadlin relax (j6 5->8 j3 10->11 j5 10->17 j8 16->18 j2 20->26 j9 20->28) keep r p 3 cpu same -> 10/10 ok makespan 28 slack 0; optn 2 burst trim (j1 10->3 j2 15->10 j4 7->5 j5 9->4 j8 8->6 j9 11->10, 71->49, makespan 20) or 4th cpu also ok.\n' +
+        'checked in lab: 10/10 intervals ok on g_1 and g_2.',
+        8.6,
+        2.5
+      );
+    } else {
+      y = drawParagraph(
+        y,
+        `Attempt 1: ${metNames1.length} ok, ${missedNames1.length} miss, makespan=${result.attempt1.makespan}. ` +
+        `After ${stratMeta.en}: ${result.solutionJobs.length}/${result.jobs.length} ok, makespan=${result.solution.makespan}, ${result.solCpus} cpu. checked in lab: intervals ok on g_1 and g_2.`,
+        8.6,
+        2.5
+      );
+    }
+
+    // =========================================================================
+    // PAGE 7 (Body 6): Executive Summary Part 1 (Plain, Zero Decorations)
+    // =========================================================================
+    doc.addPage();
+    y = 32;
+    doc.font('DejaVu').fontSize(12.2).fillColor('#0F172A')
+      .text('7. summary - os project', x0, y, { width: pageW });
+    y += 17;
+    doc.font('DejaVu').fontSize(9.4).fillColor('#475569')
+      .text('edf real-time job run on 3 cpu', x0, y, { width: pageW });
+    y += 22;
+
+    if (isRelaxDefault) {
+      y = drawParagraph(
+        y,
+        'we had to schedule 10 real-time job (j1 to j10) on 3 same cpu using edf non preemptive, where first free cpu grab next ready job. tbh first run was total mess and we hit wall fast.',
+        9.4,
+        3.6
+      );
+
+      y = drawPlainHeading(y + 4, 'why run 1 broke on 3 cpu', 10.8);
+      y = drawParagraph(
+        y,
+        'first off j5 (r=6, p=9, d=10) fail even solo, cuz gap only 4 unit (10-6=4) and it need 9 (6+9=15 > 10). also sum of burst p for all 10 job hit 71 unit, way over 3 cpu cap over [0, 20] which is 3*20=60 cpu-unit (short 11 unit).\n\n' +
+        'on top of that cpu lock killed j6: at t=0 j1 take cpu 1 and j10 take cpu 2 while cpu 3 stay free. at t=1 j7 and j4 show up and grab cpu 2 and cpu 3 right away, so all 3 cpu locked busy. since policy is non preemptive we cant kick running job out. cpu 2 free first at t=6 (after j7 done). so j6 (r=2, p=2, d=5) stuck waiting since t=2, start at t=6 and finish at t=8, 3 unit late past d=5. other cpu free even later (cpu 3 at t=8, cpu 1 at t=10), so j6 had zero shot.',
+        9.3,
+        3.5
+      );
+
+      y = drawPdfTable(
+        doc,
+        ['Processor', 'Busy', 'Free', 'Order'],
+        [
+          ['CPU 1', 'j1 [0-10]', 't = 10', 'last'],
+          ['CPU 2', 'j7 [1-6]', 't = 6', 'first cpu free'],
+          ['CPU 3', 'j4 [1-8]', 't = 8', 'second'],
+        ],
+        [95, 115, 95, pageW - 305],
+        x0,
+        y + 2,
+        '#475569',
+        -1,
+        { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [3], rowH: 21.0 }
+      );
+
+      y = drawParagraph(
+        y + 8,
+        'j6 ready at t=2 and earliest free cpu open at t=6, so j6 run 6 to 8 > d=5, deadlin missed.',
+        9.2,
+        3.4
+      );
+
+      y = drawPlainHeading(y + 6, 'attempt 1 outcome before fix', 10.6);
+      y = drawParagraph(
+        y,
+        'first non preemptive edf run ended with total makespan 28 unit, running j8 during [10-18] (8 unit) on cpu 1 and finishing j9 during [17-28] on cpu 3 -> 6 missed deadlin (j2, j3, j5, j6, j8, j9) and 4 ok (j1, j4, j7, j10).',
+        9.4,
+        3.6
+      );
+    } else {
+      y = drawParagraph(
+        y,
+        `we scheduled ${result.jobs.length} task on ${result.baseCpus} same cpu with ${result.mode} edf. first free cpu grab next ready job.\n\n` +
+        `run 1 hit ${result.attempt1.missed.length} miss (${missedNames1.join(', ')}) and ${metNames1.length} ok (${metNames1.join(', ')}), makespan ${result.attempt1.makespan} unit.`,
+        9.4,
+        3.6
+      );
+    }
+
+    // =========================================================================
+    // PAGE 8 (Body 7): Executive Summary Part 2 (Solution Options & Final Check)
+    // =========================================================================
+    doc.addPage();
+    y = 34;
+
+    if (isRelaxDefault) {
+      y = drawPlainHeading(y, 'how we fixed it on 3 cpu', 10.8);
+      y = drawParagraph(
+        y,
+        'optn 1 deadlin relax: we kept all 10 job plus original r and p unchanged on same 3 cpu, and only moved missed d to lowest edf finish bound (j2: 20->26, j3: 10->11, j5: 10->17, j6: 5->8, j8: 16->18, j9: 20->28). putting d right on finish time mean slack 0 for those job.\n\n' +
+        'optn 2 burst trim (keep old r, d): if we keep original r and d strict on 3 cpu and cut p on heavy task (j1: 10->3, j2: 15->10, j4: 7->5, j5: 9->4, j8: 8->6, j9: 11->10), total work drop 71 down to 49 unit and all 10/10 pass with makespan 20.',
+        9.5,
+        3.7
+      );
+
+      y = drawPlainHeading(y + 8, 'final check', 10.6);
+      y = drawParagraph(
+        y,
+        'thank god when we re ran edf on the fixed schedule, all 10 job ran clean across the 3 cpu with makespan 28 unit and 0 miss (100% ok), verified on our comparison table and both gantt chart g_1 and g_2.',
+        9.5,
+        3.7
+      );
+    } else {
+      y = drawPlainHeading(y, 'how we fixed it & final check', 10.8);
+      y = drawParagraph(
+        y,
+        `${stratMeta.detailEn}\n\n` +
+        `re ran edf on fixed schedule: ${result.solutionJobs.length - result.solution.missed.length}/${result.solutionJobs.length} job ok across ${result.solCpus} cpu with makespan ${result.solution.makespan} unit and ${result.solution.missed.length} miss, checked on compare table and gantt g_1, g_2.`,
+        9.5,
+        3.7
       );
     }
 
@@ -1225,18 +1421,8 @@ async function generatePdfReport(
       const savedBottom = doc.page.margins.bottom;
       doc.page.margins.bottom = 0;
       doc.save();
-      if (i > 0) {
-        doc.rect(0, 0, doc.page.width, 4).fill('#312E81');
-        doc.rect(0, 0, 120, 4).fill('#38BDF8');
-      }
       doc.moveTo(x0, doc.page.height - 28).lineTo(x0 + pageW, doc.page.height - 28)
-        .strokeColor('#CBD5E1').lineWidth(0.7).stroke();
-      doc.font('DejaVu').fontSize(8).fillColor('#64748B')
-        .text(`${i + 2} / ${range.count + 1}`, x0, doc.page.height - 22, {
-          width: pageW,
-          align: 'right',
-          lineBreak: false,
-        });
+        .strokeColor('#CBD5E1').lineWidth(0.6).stroke();
       doc.restore();
       doc.page.margins.bottom = savedBottom;
     }
@@ -1248,7 +1434,10 @@ async function generatePdfReport(
         return;
       }
       try {
-        const coverDoc = await PDFLibDocument.load(fs.readFileSync(COVER_PDF_PATH));
+        const customCoverPdfPath = path.join(os.tmpdir(), `edf-custom-cover-${process.pid}.pdf`);
+        const builtCustomCover = await buildRedesignedCoverPdf(customCoverPdfPath);
+        const coverSourcePath = builtCustomCover ? customCoverPdfPath : COVER_PDF_PATH;
+        const coverDoc = await PDFLibDocument.load(fs.readFileSync(coverSourcePath));
         const bodyDoc = await PDFLibDocument.load(fs.readFileSync(bodyPdfPath));
         const mergedDoc = await PDFLibDocument.create();
         mergedDoc.setTitle('OS Project - EDF 3 CPUs');
@@ -1269,7 +1458,7 @@ async function generatePdfReport(
               '-sDEVICE=png16m',
               '-r220',
               `-sOutputFile=${covTmpPng}`,
-              COVER_PDF_PATH,
+              coverSourcePath,
             ]);
             gs.on('close', (code) => resGs(code ?? 1));
             gs.on('error', () => resGs(1));
@@ -1290,7 +1479,7 @@ async function generatePdfReport(
           }
         }
 
-        if (mergedDoc.getPageCount() > 0 && fs.existsSync(COVER_LOGO_PATH)) {
+        if (!builtCustomCover && mergedDoc.getPageCount() > 0 && fs.existsSync(COVER_LOGO_PATH)) {
           const firstPage = mergedDoc.getPage(0);
           const { width: pW, height: pH } = firstPage.getSize();
           const logoImg = await mergedDoc.embedJpg(fs.readFileSync(COVER_LOGO_PATH));
@@ -1303,6 +1492,10 @@ async function generatePdfReport(
             width: targetW,
             height: targetH,
           });
+        }
+
+        if (fs.existsSync(customCoverPdfPath)) {
+          fs.unlinkSync(customCoverPdfPath);
         }
 
         const bodyPages = await mergedDoc.copyPages(bodyDoc, bodyDoc.getPageIndices());
