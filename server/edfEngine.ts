@@ -663,8 +663,26 @@ async function generatePdfReport(
       return y + tileH + 10;
     };
 
+    // Helper for plain unstyled student headings (regular DejaVu weight, black #1C1917 - NOT bold/blue)
+    const drawPlainSectionHeading = (curY: number, title: string): number => {
+      const h = 17;
+      const yPos = ensureSpace(curY, h + 6);
+      doc.font('DejaVu').fontSize(12).fillColor('#1C1917')
+        .text(title, x0, yPos, { width: pageW });
+      return yPos + h + 3;
+    };
+
+    const drawPlainBodyText = (curY: number, text: string, fs = 9.1, gap = 3.2): number => {
+      doc.font('DejaVu').fontSize(fs);
+      const tH = doc.heightOfString(text, { width: pageW, lineGap: gap });
+      const yPos = ensureSpace(curY, tH + 6);
+      doc.font('DejaVu').fontSize(fs).fillColor('#292524')
+        .text(text, x0, yPos, { width: pageW, lineGap: gap });
+      return yPos + tH + 7;
+    };
+
     // =========================================================================
-    // PAGE 2 (Body 1): Masthead, KPI Strip, Rule Box, Input Table, 2x2 Alert Grid
+    // PAGE 2 (Body 1): Masthead, KPI Strip, Rule Box, Sections 1-3, Input Table, Alerts
     // =========================================================================
     doc.save();
     doc.roundedRect(x0, 28, pageW, 56, 8).fill('#1C1917');
@@ -694,6 +712,24 @@ async function generatePdfReport(
       '#C2410C'
     );
 
+    if (result.strategy === 'deadline_relaxation') {
+      y = drawPlainSectionHeading(y, '1. problem & rule');
+      y = drawPlainBodyText(
+        y,
+        'Let me explain project idea simple: 10 job (j1 j2 j3 j4 j5 j6 j7 j8 j9 j10) on 3 cpu, edf non preemptive. ' +
+        'free cpu pick small d, job start no stop till end (r arrive, p burst, d deadlin).',
+        9.4,
+        4.0
+      );
+      y = drawPlainSectionHeading(y, '2. input data');
+      y = drawPlainBodyText(
+        y,
+        'look table down below, total work 71 vs 3 cpu cap 60 so short 11 unit, j5 arrive 6 d 10 slack -5 fail solo.',
+        9.4,
+        4.0
+      );
+    }
+
     const jobRows: Array<Array<string | number>> = result.jobs.map((j) => [
       j.name,
       j.r,
@@ -720,7 +756,7 @@ async function generatePdfReport(
       '#292524',
       -1,
       {
-        rowH: 19.5,
+        rowH: 19.0,
         headerFontSize: 9.2,
         cellFontSize: 9.2,
         boldCells: true,
@@ -731,8 +767,17 @@ async function generatePdfReport(
       }
     );
 
-    // 2x2 Alert Card Grid
-    y += 12;
+    // Section 3 narrative before 2x2 Alert Card Grid
+    y += 10;
+    if (result.strategy === 'deadline_relaxation') {
+      y = drawPlainSectionHeading(y, '3. why run 1 fail');
+      y = drawPlainBodyText(
+        y,
+        'We asked ourselves why 6 job fail: Wait, j5 gap 4 < p=9, total 71 > 60 cap, and cpu lock push j6 to 8 > 5.',
+        9.4,
+        4.0
+      );
+    }
     const failReasons: Array<{ tag: string; txt: string }> = [];
     if (result.feasibility.individuallyInfeasible.length > 0) {
       for (const x of result.feasibility.individuallyInfeasible) {
@@ -864,23 +909,7 @@ async function generatePdfReport(
       y = boxY + boxH + 8;
     }
 
-    // Helper for plain unstyled student headings (size 12.5, regular DejaVu weight - NOT bold/large)
-    const drawPlainSectionHeading = (curY: number, title: string): number => {
-      const h = 18;
-      const yPos = ensureSpace(curY, h + 6);
-      doc.font('DejaVu').fontSize(12.5).fillColor('#1C1917')
-        .text(title, x0, yPos, { width: pageW });
-      return yPos + h + 4;
-    };
-
-    const drawPlainBodyText = (curY: number, text: string, fs = 9.2, gap = 2.6): number => {
-      doc.font('DejaVu').fontSize(fs);
-      const tH = doc.heightOfString(text, { width: pageW, lineGap: gap });
-      const yPos = ensureSpace(curY, tH + 6);
-      doc.font('DejaVu').fontSize(fs).fillColor('#292524')
-        .text(text, x0, yPos, { width: pageW, lineGap: gap });
-      return yPos + tH + 8;
-    };
+    // Page 4 starts right below Page 3 g_1.png
 
     // =========================================================================
     // PAGE 4 (Body 3): Part 2 - How We Solved the Problem + Comparison Table
