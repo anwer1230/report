@@ -134,9 +134,9 @@ const COVER_LOGO_PATH = path.resolve(
 );
 
 const GANTT_PALETTE = [
-  '#ea580c', '#0d9488', '#2563eb', '#d97706', '#7c3aed',
-  '#e11d48', '#059669', '#0891b2', '#9a3412', '#4338ca',
-  '#b45309', '#0f766e', '#1d4ed8', '#be185d', '#475569',
+  '#4338ca', '#0284c7', '#059669', '#7c3aed', '#e11d48',
+  '#0d9488', '#2563eb', '#d97706', '#4f46e5', '#be185d',
+  '#0369a1', '#047857', '#6d28d9', '#dc2626', '#334155',
 ];
 
 function formatBytes(bytes: number): string {
@@ -200,7 +200,7 @@ function buildGanttSvg(
   for (let cpu = 0; cpu < nCpu; cpu++) {
     const ry = padTop + cpu * rowH;
     laneBands.push(
-      `<rect x="${padLeft}" y="${ry.toFixed(1)}" width="${plotW}" height="${rowH.toFixed(1)}" fill="${cpu % 2 === 0 ? '#ffffff' : '#f5f2eb'}" />`
+      `<rect x="${padLeft}" y="${ry.toFixed(1)}" width="${plotW}" height="${rowH.toFixed(1)}" fill="${cpu % 2 === 0 ? '#ffffff' : '#f1f5f9'}" />`
     );
   }
 
@@ -209,8 +209,8 @@ function buildGanttSvg(
   for (let t = 0; t <= xMax; t += step) {
     const x = xScale(t);
     gridLines.push(
-      `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#e7e5e4" stroke-width="1" stroke-dasharray="3,4" />`,
-      `<text x="${x.toFixed(1)}" y="${height - padBottom + 20}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#44403c">${t}</text>`
+      `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2,4" />`,
+      `<text x="${x.toFixed(1)}" y="${height - padBottom + 20}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#334155">${t}</text>`
     );
   }
 
@@ -238,8 +238,8 @@ function buildGanttSvg(
     const lblY = padTop - 10 - stagger * 11;
     const lbl = names.length > 1 ? `d=${d} (${names.join(',')})` : `${names[0]}=${d}`;
     deadlineLines.push(
-      `<line x1="${x.toFixed(1)}" y1="${padTop - 5}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#be123c" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.85" />`,
-      `<text x="${x.toFixed(1)}" y="${lblY}" text-anchor="start" transform="rotate(-35 ${x.toFixed(1)} ${lblY})" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#9f1239">${escapeXml(lbl)}</text>`
+      `<line x1="${x.toFixed(1)}" y1="${padTop - 5}" x2="${x.toFixed(1)}" y2="${height - padBottom}" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="5,3" opacity="0.88" />`,
+      `<text x="${x.toFixed(1)}" y="${lblY}" text-anchor="start" transform="rotate(-35 ${x.toFixed(1)} ${lblY})" font-family="DejaVu Sans, sans-serif" font-size="10.5" font-weight="bold" fill="#b91c1c">${escapeXml(lbl)}</text>`
     );
   }
 
@@ -248,22 +248,23 @@ function buildGanttSvg(
     const cy = padTop + cpu * rowH + rowH / 2;
     if (cpu > 0) {
       cpuRows.push(
-        `<line x1="${padLeft}" y1="${(padTop + cpu * rowH).toFixed(1)}" x2="${width - padRight}" y2="${(padTop + cpu * rowH).toFixed(1)}" stroke="#d6d3d1" stroke-width="1" />`
+        `<line x1="${padLeft}" y1="${(padTop + cpu * rowH).toFixed(1)}" x2="${width - padRight}" y2="${(padTop + cpu * rowH).toFixed(1)}" stroke="#cbd5e1" stroke-width="1" />`
       );
     }
     cpuRows.push(
-      `<rect x="18" y="${(cy - 14).toFixed(1)}" width="72" height="28" rx="6" fill="#292524" />`,
-      `<text x="54" y="${(cy + 4).toFixed(1)}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="12" font-weight="bold" fill="#fafaf9">CPU ${cpu + 1}</text>`
+      `<rect x="16" y="${(cy - 14).toFixed(1)}" width="74" height="28" rx="4" fill="#0f172a" stroke="#334155" stroke-width="1" />`,
+      `<rect x="16" y="${(cy - 14).toFixed(1)}" width="4" height="28" rx="1" fill="#38bdf8" />`,
+      `<text x="55" y="${(cy + 4).toFixed(1)}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#f8fafc">CPU ${cpu + 1}</text>`
     );
     const slices = schedule[String(cpu)] || [];
     for (const [s, e, name] of slices) {
       const bx = xScale(s);
       const bw = Math.max(2, xScale(e) - bx);
       const by = cy - barH / 2;
-      const fill = cmap[name] || '#57534e';
+      const fill = cmap[name] || '#475569';
       const fg = getContrastText(fill);
       cpuRows.push(
-        `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" fill="${fill}" stroke="#1c1917" stroke-opacity="0.35" stroke-width="1" rx="5" />`
+        `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" fill="${fill}" stroke="#0f172a" stroke-opacity="0.28" stroke-width="1" rx="3" />`
       );
       if (bw >= 22) {
         const label = bw >= 56 ? `${name} [${s}-${e}]` : name;
@@ -280,24 +281,24 @@ function buildGanttSvg(
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <rect width="100%" height="100%" fill="#faf8f5" rx="8" />
+  <rect width="100%" height="100%" fill="#f8fafc" rx="6" stroke="#cbd5e1" stroke-width="1" />
 
   <!-- Plot Area -->
-  <rect x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="#ffffff" stroke="#a8a29e" stroke-width="1.2" rx="4" />
+  <rect x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" rx="3" />
   ${laneBands.join('\n  ')}
   ${gridLines.join('\n  ')}
   ${cpuRows.join('\n  ')}
   ${deadlineLines.join('\n  ')}
-  <rect x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="none" stroke="#78716c" stroke-width="1.2" rx="4" />
+  <rect x="${padLeft}" y="${padTop}" width="${plotW}" height="${plotH}" fill="none" stroke="#64748b" stroke-width="1.2" rx="3" />
 
   <!-- X-Axis Label -->
-  <text x="${padLeft + plotW / 2}" y="${height - padBottom + 38}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#292524">Time</text>
+  <text x="${padLeft + plotW / 2}" y="${height - padBottom + 38}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="#1e293b">Time</text>
 
-  <!-- Legend & Result Pill -->
-  <line x1="${padLeft}" y1="${height - 19}" x2="${padLeft + 26}" y2="${height - 19}" stroke="#be123c" stroke-width="1.8" stroke-dasharray="5,4" />
-  <text x="${padLeft + 34}" y="${height - 15}" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="#44403c">Deadlines (d)</text>
-  <rect x="${badgeX}" y="${height - 32}" width="${badgeW}" height="24" rx="12" fill="${isOk ? '#ccfbf1' : '#ffe4e6'}" stroke="${isOk ? '#0d9488' : '#e11d48'}" stroke-width="1" />
-  <text x="${badgeX + badgeW / 2}" y="${height - 16}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="${isOk ? '#115e59' : '#9f1239'}">${isOk ? `SUCCESS — ${meta.jobCount}/${meta.jobCount} jobs OK` : `EDF FAILED — ${meta.missedCount} job(s) missed`}</text>
+  <!-- Legend & Result Badge -->
+  <line x1="${padLeft}" y1="${height - 19}" x2="${padLeft + 26}" y2="${height - 19}" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3" />
+  <text x="${padLeft + 34}" y="${height - 15}" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="#334155">Deadlines (d)</text>
+  <rect x="${badgeX}" y="${height - 32}" width="${badgeW}" height="24" rx="4" fill="${isOk ? '#d1fae5' : '#fee2e2'}" stroke="${isOk ? '#059669' : '#dc2626'}" stroke-width="1" />
+  <text x="${badgeX + badgeW / 2}" y="${height - 16}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="${isOk ? '#065f46' : '#991b1b'}">${isOk ? `SUCCESS — ${meta.jobCount}/${meta.jobCount} jobs OK` : `EDF FAILED — ${meta.missedCount} job(s) missed`}</text>
 </svg>`;
 }
 
@@ -332,8 +333,8 @@ function buildDispatchScreenshotSvg(
     const slices = schedule[cpu] || [];
     const formatted = slices.map(([s, e, n]) => `[${s}-${e}] ${n}`).join(', ') || '-';
     cpuLines.push(
-      `<text x="24" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="12" font-weight="bold" fill="#fb923c">CPU ${Number(cpu) + 1}:</text>`,
-      `<text x="94" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="12" fill="#f5f5f4">${escapeXml(formatted)}</text>`
+      `<text x="24" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="12" font-weight="bold" fill="#38bdf8">CPU ${Number(cpu) + 1}:</text>`,
+      `<text x="94" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="12" fill="#e2e8f0">${escapeXml(formatted)}</text>`
     );
   });
 
@@ -346,10 +347,10 @@ function buildDispatchScreenshotSvg(
       const win = c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-';
       const fin = c.completion !== null ? String(c.completion) : '-';
       const status = c.ok ? 'OK' : 'MISSED';
-      const statusColor = c.ok ? '#2dd4bf' : '#fb7185';
+      const statusColor = c.ok ? '#34d399' : '#fb7185';
       return [
-        `<text x="${xBase}" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11.5" font-weight="bold" fill="#fafaf9">${escapeXml(c.name.padEnd(4, ' '))}</text>`,
-        `<text x="${xBase + 48}" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11.5" fill="#d6d3d1">CPU ${c.cpu ?? '-'}  ${escapeXml(win.padEnd(9, ' '))}  Finish=${escapeXml(fin.padEnd(3, ' '))}  d=${escapeXml(String(c.d).padEnd(3, ' '))}</text>`,
+        `<text x="${xBase}" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11.5" font-weight="bold" fill="#f8fafc">${escapeXml(c.name.padEnd(4, ' '))}</text>`,
+        `<text x="${xBase + 48}" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11.5" fill="#cbd5e1">CPU ${c.cpu ?? '-'}  ${escapeXml(win.padEnd(9, ' '))}  Finish=${escapeXml(fin.padEnd(3, ' '))}  d=${escapeXml(String(c.d).padEnd(3, ' '))}</text>`,
         `<text x="${xBase + 348}" y="${ry}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="11.5" font-weight="bold" fill="${statusColor}">${status}</text>`,
       ].join('\n  ');
     };
@@ -359,18 +360,18 @@ function buildDispatchScreenshotSvg(
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-  <rect width="100%" height="100%" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="1.2" />
-  <rect x="1" y="1" width="${width - 2}" height="${topBarH}" rx="7" fill="#27272a" />
-  <circle cx="22" cy="14" r="5" fill="#ea580c" />
-  <circle cx="40" cy="14" r="5" fill="#f59e0b" />
-  <circle cx="58" cy="14" r="5" fill="#14b8a6" />
-  <text x="${width - 20}" y="18" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#a1a1aa">python3 main.py</text>
+  <rect width="100%" height="100%" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1.2" />
+  <rect x="1" y="1" width="${width - 2}" height="${topBarH}" rx="5" fill="#1e293b" />
+  <circle cx="22" cy="14" r="5" fill="#6366f1" />
+  <circle cx="40" cy="14" r="5" fill="#38bdf8" />
+  <circle cx="58" cy="14" r="5" fill="#10b981" />
+  <text x="${width - 20}" y="18" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#94a3b8">python3 main.py</text>
 
   ${cpuLines.join('\n  ')}
-  <line x1="24" y1="${chkStartY - 16}" x2="${width - 24}" y2="${chkStartY - 16}" stroke="#27272a" stroke-width="1" />
+  <line x1="24" y1="${chkStartY - 16}" x2="${width - 24}" y2="${chkStartY - 16}" stroke="#1e293b" stroke-width="1" />
   ${chkLines.join('\n  ')}
-  <line x1="24" y1="${resultY - 16}" x2="${width - 24}" y2="${resultY - 16}" stroke="#27272a" stroke-width="1" />
-  <text x="24" y="${resultY}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="12.5" font-weight="bold" fill="${isOk ? '#2dd4bf' : '#fb7185'}">${escapeXml(resultSummaryLine)}</text>
+  <line x1="24" y1="${resultY - 16}" x2="${width - 24}" y2="${resultY - 16}" stroke="#1e293b" stroke-width="1" />
+  <text x="24" y="${resultY}" font-family="DejaVu Sans Mono, DejaVu Sans, monospace" font-size="12.5" font-weight="bold" fill="${isOk ? '#34d399' : '#fb7185'}">${escapeXml(resultSummaryLine)}</text>
 </svg>`;
 }
 
@@ -411,8 +412,8 @@ function drawPdfTable(
   const headerFontSize = opts?.headerFontSize ?? 9.2;
   const cellFontSize = opts?.cellFontSize ?? 8.8;
   const boldCells = opts?.boldCells ?? false;
-  const altRowBg = opts?.altRowBg ?? '#FAF8F5';
-  const borderColor = opts?.borderColor ?? '#E7E5E4';
+  const altRowBg = opts?.altRowBg ?? '#F8FAFC';
+  const borderColor = opts?.borderColor ?? '#CBD5E1';
   const leftAlignSet = new Set(opts?.leftAlignCols ?? []);
   let y = startY;
   const totalW = colWidths.reduce((a, b) => a + b, 0);
@@ -420,9 +421,9 @@ function drawPdfTable(
 
   const drawHeader = () => {
     doc.save();
-    doc.roundedRect(startX, y, totalW, rowH + 2, 4).fill(headerBg);
+    doc.roundedRect(startX, y, totalW, rowH + 2, 2).fill(headerBg);
     let cx = startX;
-    doc.font('DejaVuBold').fontSize(headerFontSize).fillColor('#FAFAF9');
+    doc.font('DejaVuBold').fontSize(headerFontSize).fillColor('#F8FAFC');
     headers.forEach((h, i) => {
       doc.text(String(h), cx + 4, y + (rowH + 2 - headerFontSize) / 2 - 1, {
         width: colWidths[i] - 8,
@@ -467,7 +468,7 @@ function drawPdfTable(
     }
 
     const isLast = opts?.highlightLastRow && rIdx === rows.length - 1;
-    const bg = isLast ? (opts?.lastRowBg ?? '#FEF3C7') : (rIdx % 2 === 0 ? '#FFFFFF' : altRowBg);
+    const bg = isLast ? (opts?.lastRowBg ?? '#EEF2FF') : (rIdx % 2 === 0 ? '#FFFFFF' : altRowBg);
     doc.save();
     doc.rect(startX, y, totalW, dynamicRowH).fill(bg);
     doc.rect(startX, y, totalW, dynamicRowH).strokeColor(borderColor).lineWidth(0.55).stroke();
@@ -478,7 +479,7 @@ function drawPdfTable(
         doc.moveTo(cellX, y).lineTo(cellX, y + dynamicRowH).strokeColor(borderColor).lineWidth(0.45).stroke();
       }
       const valStr = String(cell);
-      let color = '#1C1917';
+      let color = '#0F172A';
       let fontName = boldCells || cIdx === 0 || isLast ? 'DejaVuBold' : 'DejaVu';
 
       if (cIdx === statusColIndex) {
@@ -487,10 +488,10 @@ function drawPdfTable(
         const pillH = Math.min(dynamicRowH - 5, 14.5);
         const pillX = cellX + (colWidths[cIdx] - pillW) / 2;
         const pillY = y + (dynamicRowH - pillH) / 2;
-        doc.roundedRect(pillX, pillY, pillW, pillH, 4)
-          .fill(isOkStatus ? '#CCFBF1' : '#FFE4E6');
+        doc.roundedRect(pillX, pillY, pillW, pillH, 2.5)
+          .fill(isOkStatus ? '#D1FAE5' : '#FEE2E2');
         fontName = 'DejaVuBold';
-        color = isOkStatus ? '#115E59' : '#9F1239';
+        color = isOkStatus ? '#065F46' : '#991B1B';
         doc.font(fontName).fontSize(7.8).fillColor(color);
         doc.text(valStr, cellX + 4, pillY + (pillH - 7.8) / 2 - 1, {
           width: colWidths[cIdx] - 8,
@@ -624,19 +625,19 @@ async function generatePdfReport(
       const y = ensureSpace(curY, boxH);
 
       doc.save();
-      doc.roundedRect(x0, y, pageW, boxH, 7).fill(bgHex);
-      doc.roundedRect(x0, y, pageW, boxH, 7).strokeColor(borderHex).lineWidth(0.9).stroke();
-      doc.roundedRect(x0 + 1, y + 1, pageW - 2, 4, 2).fill(accentHex);
+      doc.roundedRect(x0, y, pageW, boxH, 3).fill(bgHex);
+      doc.roundedRect(x0, y, pageW, boxH, 3).strokeColor(borderHex).lineWidth(0.9).stroke();
+      doc.rect(x0 + 1, y + 1, 4, boxH - 2).fill(accentHex);
       doc.restore();
 
       let innerY = y + 10;
       if (title) {
         doc.font('DejaVuBold').fontSize(11).fillColor(accentHex)
-          .text(title, x0 + 13, innerY, { width: pageW - 26, lineGap: 2.5 });
+          .text(title, x0 + 14, innerY, { width: pageW - 28, lineGap: 2.5 });
         innerY += tH;
       }
-      doc.font('DejaVu').fontSize(9.5).fillColor('#1C1917')
-        .text(textBody, x0 + 13, innerY, { width: pageW - 26, lineGap: 3.8 });
+      doc.font('DejaVu').fontSize(9.5).fillColor('#0F172A')
+        .text(textBody, x0 + 14, innerY, { width: pageW - 28, lineGap: 3.8 });
       return y + boxH + 10;
     };
 
@@ -651,32 +652,38 @@ async function generatePdfReport(
       tiles.forEach((tile, i) => {
         const tx = x0 + i * (tileW + gap);
         doc.save();
-        doc.roundedRect(tx, y, tileW, tileH, 6).fill(tile.bg);
-        doc.roundedRect(tx, y, tileW, tileH, 6).strokeColor(tile.border).lineWidth(0.8).stroke();
-        doc.roundedRect(tx + 8, y + 7, 4, tileH - 14, 2).fill(tile.accent);
+        doc.roundedRect(tx, y, tileW, tileH, 3).fill(tile.bg);
+        doc.roundedRect(tx, y, tileW, tileH, 3).strokeColor(tile.border).lineWidth(0.9).stroke();
+        doc.rect(tx + 1, y + 1, tileW - 2, 3.2).fill(tile.accent);
         doc.restore();
-        doc.font('DejaVu').fontSize(8.2).fillColor('#57534E')
-          .text(tile.label, tx + 18, y + 8, { width: tileW - 24 });
+        doc.font('DejaVu').fontSize(8.2).fillColor('#475569')
+          .text(tile.label, tx + 12, y + 10, { width: tileW - 24 });
         doc.font('DejaVuBold').fontSize(13).fillColor(tile.accent)
-          .text(tile.value, tx + 18, y + 20, { width: tileW - 24 });
+          .text(tile.value, tx + 12, y + 22, { width: tileW - 24 });
       });
       return y + tileH + 10;
     };
 
-    // Helper for plain unstyled student headings (regular DejaVu weight, black #1C1917 - NOT bold/blue)
+    // Helper for plain unstyled student headings (regular DejaVu weight, black #0F172A - NOT bold/blue)
     const drawPlainSectionHeading = (curY: number, title: string): number => {
-      const h = 17;
+      const h = 19;
       const yPos = ensureSpace(curY, h + 6);
-      doc.font('DejaVu').fontSize(12).fillColor('#1C1917')
+      doc.font('DejaVu').fontSize(12).fillColor('#0F172A')
         .text(title, x0, yPos, { width: pageW });
-      return yPos + h + 3;
+      doc.save();
+      doc.moveTo(x0, yPos + 15.5).lineTo(x0 + pageW, yPos + 15.5)
+        .strokeColor('#E2E8F0').lineWidth(0.8).stroke();
+      doc.moveTo(x0, yPos + 15.5).lineTo(x0 + 36, yPos + 15.5)
+        .strokeColor('#4338CA').lineWidth(1.6).stroke();
+      doc.restore();
+      return yPos + h + 4;
     };
 
     const drawPlainBodyText = (curY: number, text: string, fs = 9.1, gap = 3.2): number => {
       doc.font('DejaVu').fontSize(fs);
       const tH = doc.heightOfString(text, { width: pageW, lineGap: gap });
       const yPos = ensureSpace(curY, tH + 6);
-      doc.font('DejaVu').fontSize(fs).fillColor('#292524')
+      doc.font('DejaVu').fontSize(fs).fillColor('#1E293B')
         .text(text, x0, yPos, { width: pageW, lineGap: gap });
       return yPos + tH + 7;
     };
@@ -685,20 +692,21 @@ async function generatePdfReport(
     // PAGE 2 (Body 1): Masthead, KPI Strip, Rule Box, Sections 1-3, Input Table, Alerts
     // =========================================================================
     doc.save();
-    doc.roundedRect(x0, 28, pageW, 56, 8).fill('#1C1917');
-    doc.roundedRect(x0, 28, pageW, 5, 2).fill('#EA580C');
+    doc.roundedRect(x0, 28, pageW, 56, 4).fill('#0F172A');
+    doc.rect(x0, 28, 6, 56).fill('#38BDF8');
+    doc.rect(x0 + 6, 80, pageW - 6, 4).fill('#4338CA');
     doc.restore();
-    doc.font('DejaVuBold').fontSize(15).fillColor('#FAFAF9')
-      .text('OS Project', x0 + 14, 38, { width: pageW - 28, align: 'center' });
-    doc.font('DejaVu').fontSize(9.8).fillColor('#FDBA74')
-      .text(`EDF ${result.baseCpus} CPUs, ${result.jobs.length} jobs (${result.jobs[0]?.name || 'j1'}..${result.jobs[result.jobs.length - 1]?.name || 'j10'}), ${result.mode}.`, x0 + 14, 59, { width: pageW - 28, align: 'center' });
+    doc.font('DejaVuBold').fontSize(15).fillColor('#F8FAFC')
+      .text('OS Project', x0 + 16, 37, { width: pageW - 32, align: 'center' });
+    doc.font('DejaVu').fontSize(9.8).fillColor('#93C5FD')
+      .text(`EDF ${result.baseCpus} CPUs, ${result.jobs.length} jobs (${result.jobs[0]?.name || 'j1'}..${result.jobs[result.jobs.length - 1]?.name || 'j10'}), ${result.mode}.`, x0 + 16, 58, { width: pageW - 32, align: 'center' });
 
     let y = 94;
     y = drawKpiStrip(y, [
-      { label: 'CPUs', value: String(result.baseCpus), accent: '#C2410C', bg: '#FFF7ED', border: '#FED7AA' },
-      { label: 'Jobs', value: String(result.jobs.length), accent: '#1E40AF', bg: '#EFF6FF', border: '#BFDBFE' },
-      { label: 'Sum(p)', value: String(result.feasibility.totalWork), accent: '#115E59', bg: '#F0FDFA', border: '#99F6E4' },
-      { label: 'Max Cap', value: String(result.feasibility.totalCapacity), accent: '#9F1239', bg: '#FFF1F2', border: '#FECDD3' },
+      { label: 'CPUs', value: String(result.baseCpus), accent: '#312E81', bg: '#EEF2FF', border: '#C7D2FE' },
+      { label: 'Jobs', value: String(result.jobs.length), accent: '#0369A1', bg: '#F0F9FF', border: '#BAE6FD' },
+      { label: 'Sum(p)', value: String(result.feasibility.totalWork), accent: '#047857', bg: '#ECFDF5', border: '#A7F3D0' },
+      { label: 'Max Cap', value: String(result.feasibility.totalCapacity), accent: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
     ]);
 
     y = drawNoteBox(
@@ -707,9 +715,9 @@ async function generatePdfReport(
       [
         `First free CPU picks lowest d. Parameters: r release, p burst, d deadline. Start >= r, finish <= d.`,
       ],
-      '#FFF7ED',
-      '#FED7AA',
-      '#C2410C'
+      '#F8FAFC',
+      '#CBD5E1',
+      '#4338CA'
     );
 
     if (result.strategy === 'deadline_relaxation') {
@@ -753,17 +761,17 @@ async function generatePdfReport(
       [72, 78, 80, 82, 95, pageW - 407],
       x0,
       y,
-      '#292524',
+      '#1E293B',
       -1,
       {
-        rowH: 19.0,
+        rowH: 18.8,
         headerFontSize: 9.2,
         cellFontSize: 9.2,
         boldCells: true,
-        altRowBg: '#FAF8F5',
-        borderColor: '#E7E5E4',
+        altRowBg: '#F8FAFC',
+        borderColor: '#CBD5E1',
         highlightLastRow: true,
-        lastRowBg: '#FFF7ED',
+        lastRowBg: '#EEF2FF',
       }
     );
 
@@ -809,21 +817,22 @@ async function generatePdfReport(
       const left = failReasons[i];
       const right = failReasons[i + 1];
       doc.font('DejaVuBold').fontSize(9.2);
-      const lH = doc.heightOfString(left.txt, { width: halfW - 38, lineGap: 2.8 });
-      const rH = right ? doc.heightOfString(right.txt, { width: halfW - 38, lineGap: 2.8 }) : 0;
+      const lH = doc.heightOfString(left.txt, { width: halfW - 40, lineGap: 2.8 });
+      const rH = right ? doc.heightOfString(right.txt, { width: halfW - 40, lineGap: 2.8 }) : 0;
       const cardH = Math.max(lH, rH) + 18;
       y = ensureSpace(y, cardH + 6);
 
       const drawGridCard = (item: { tag: string; txt: string }, cx: number, cw: number) => {
         doc.save();
-        doc.roundedRect(cx, y, cw, cardH, 6).fill('#FFF1F2');
-        doc.roundedRect(cx, y, cw, cardH, 6).strokeColor('#FECDD3').lineWidth(0.8).stroke();
-        doc.roundedRect(cx + 8, y + 8, 20, 15, 4).fill('#9F1239');
+        doc.roundedRect(cx, y, cw, cardH, 3).fill('#FFFFFF');
+        doc.roundedRect(cx, y, cw, cardH, 3).strokeColor('#FECACA').lineWidth(0.9).stroke();
+        doc.rect(cx + 1, y + 1, 3.5, cardH - 2).fill('#DC2626');
+        doc.roundedRect(cx + 10, y + 8, 20, 15, 2.5).fill('#1E293B');
         doc.restore();
-        doc.font('DejaVuBold').fontSize(8).fillColor('#FFFFFF')
-          .text(item.tag, cx + 8, y + 10.5, { width: 20, align: 'center' });
-        doc.font('DejaVuBold').fontSize(9.1).fillColor('#1C1917')
-          .text(item.txt, cx + 34, y + 9, { width: cw - 42, lineGap: 2.8 });
+        doc.font('DejaVuBold').fontSize(8).fillColor('#F8FAFC')
+          .text(item.tag, cx + 10, y + 10.5, { width: 20, align: 'center' });
+        doc.font('DejaVuBold').fontSize(9.0).fillColor('#0F172A')
+          .text(item.txt, cx + 36, y + 9, { width: cw - 44, lineGap: 2.8 });
       };
 
       if (right) {
@@ -839,11 +848,11 @@ async function generatePdfReport(
     // PAGE 3 (Body 2): Attempt 1 (Cobalt + Graphite + Blush)
     // =========================================================================
     doc.addPage();
-    y = 30;
+    y = 32;
     y = drawKpiStrip(y, [
-      { label: 'Makespan', value: String(result.attempt1.makespan), accent: '#292524', bg: '#F5F5F4', border: '#D6D3D1' },
-      { label: 'Met', value: String(result.jobs.length - result.attempt1.missed.length), accent: '#115E59', bg: '#F0FDFA', border: '#99F6E4' },
-      { label: 'Missed', value: String(result.attempt1.missed.length), accent: '#9F1239', bg: '#FFF1F2', border: '#FECDD3' },
+      { label: 'Makespan', value: String(result.attempt1.makespan), accent: '#334155', bg: '#F8FAFC', border: '#CBD5E1' },
+      { label: 'Met', value: String(result.jobs.length - result.attempt1.missed.length), accent: '#047857', bg: '#ECFDF5', border: '#A7F3D0' },
+      { label: 'Missed', value: String(result.attempt1.missed.length), accent: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
     ]);
 
     if (fs.existsSync(dispatch1Path)) {
@@ -851,8 +860,8 @@ async function generatePdfReport(
       const dBoxY = y;
       const dBoxH = 152;
       doc.save();
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 7).fill('#18181B');
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 7).strokeColor('#3F3F46').lineWidth(0.9).stroke();
+      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).fill('#0F172A');
+      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).strokeColor('#334155').lineWidth(0.9).stroke();
       doc.restore();
       doc.image(dispatch1Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
       y = dBoxY + dBoxH + 8;
@@ -865,9 +874,9 @@ async function generatePdfReport(
             .join(', ');
           return [`CPU ${Number(cpu) + 1}`, iv || '-'];
         });
-      y = drawPdfTable(doc, ['CPU', 'Intervals'], sd1Rows, [76, pageW - 76], x0, y, '#1E40AF', -1, {
-        altRowBg: '#EFF6FF',
-        borderColor: '#BFDBFE',
+      y = drawPdfTable(doc, ['CPU', 'Intervals'], sd1Rows, [76, pageW - 76], x0, y, '#312E81', -1, {
+        altRowBg: '#F8FAFC',
+        borderColor: '#C7D2FE',
       });
     }
 
@@ -888,22 +897,22 @@ async function generatePdfReport(
       [50, 45, 45, 45, 65, 85, 65, pageW - 400],
       x0,
       y + 2,
-      '#1E40AF',
+      '#312E81',
       7,
-      { altRowBg: '#EFF6FF', borderColor: '#DBEAFE' }
+      { altRowBg: '#EEF2FF', borderColor: '#C7D2FE' }
     );
 
     if (fs.existsSync(g1Path)) {
       const minBox = 185;
       y = ensureSpace(y + 8, minBox + 20);
       const availH = Math.min(246, maxY - y - 4);
-      doc.font('DejaVuBold').fontSize(8.8).fillColor('#44403C')
+      doc.font('DejaVuBold').fontSize(8.8).fillColor('#334155')
         .text('g_1.png', x0, y);
       const boxY = y + 13;
       const boxH = Math.max(160, availH - 15);
       doc.save();
-      doc.roundedRect(x0, boxY, pageW, boxH, 7).fill('#FAF8F5');
-      doc.roundedRect(x0, boxY, pageW, boxH, 7).strokeColor('#D6D3D1').lineWidth(0.9).stroke();
+      doc.roundedRect(x0, boxY, pageW, boxH, 4).fill('#F8FAFC');
+      doc.roundedRect(x0, boxY, pageW, boxH, 4).strokeColor('#CBD5E1').lineWidth(0.9).stroke();
       doc.restore();
       doc.image(g1Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
       y = boxY + boxH + 8;
@@ -987,9 +996,9 @@ async function generatePdfReport(
       [50, 68, 68, 56, 56, pageW - 298],
       x0,
       y + 4,
-      '#115E59',
+      '#0369A1',
       -1,
-      { altRowBg: '#F0FDFA', borderColor: '#CCFBF1', rowH: 19.5 }
+      { altRowBg: '#F0F9FF', borderColor: '#BAE6FD', rowH: 19.5 }
     );
 
     // =========================================================================
@@ -1039,17 +1048,17 @@ async function generatePdfReport(
         [52, 48, 42, 42, 68, pageW - 312, 60],
         x0,
         y,
-        '#1E3A8A',
+        '#3730A3',
         6,
-        { altRowBg: '#EFF6FF', borderColor: '#DBEAFE', rowH: 20 }
+        { altRowBg: '#EEF2FF', borderColor: '#C7D2FE', rowH: 20 }
       );
     }
 
     // =========================================================================
-    // PAGE 6 (Body 5): Attempt 2 Verification (Pine-Teal + Warm Sand)
+    // PAGE 6 (Body 5): Attempt 2 Verification (Midnight Slate + Emerald)
     // =========================================================================
     doc.addPage();
-    y = 28;
+    y = 30;
     if (isRelaxDefault) {
       y = drawPlainSectionHeading(y, '6. how the schedul turn out after fix 3 cpus');
       y = drawPlainBodyText(
@@ -1064,14 +1073,14 @@ async function generatePdfReport(
       );
     }
     y = drawKpiStrip(y, [
-      { label: 'Makespan', value: String(result.solution.makespan), accent: '#292524', bg: '#F5F5F4', border: '#D6D3D1' },
-      { label: 'Met', value: String(result.solutionJobs.length - result.solution.missed.length), accent: '#115E59', bg: '#F0FDFA', border: '#99F6E4' },
+      { label: 'Makespan', value: String(result.solution.makespan), accent: '#334155', bg: '#F8FAFC', border: '#CBD5E1' },
+      { label: 'Met', value: String(result.solutionJobs.length - result.solution.missed.length), accent: '#047857', bg: '#ECFDF5', border: '#A7F3D0' },
       {
         label: 'Missed',
         value: String(result.solution.missed.length),
-        accent: result.solution.missed.length === 0 ? '#059669' : '#9F1239',
-        bg: result.solution.missed.length === 0 ? '#ECFDF5' : '#FFF1F2',
-        border: result.solution.missed.length === 0 ? '#A7F3D0' : '#FECDD3',
+        accent: result.solution.missed.length === 0 ? '#059669' : '#B91C1C',
+        bg: result.solution.missed.length === 0 ? '#ECFDF5' : '#FEF2F2',
+        border: result.solution.missed.length === 0 ? '#A7F3D0' : '#FECACA',
       },
     ]);
 
@@ -1080,8 +1089,8 @@ async function generatePdfReport(
       const dBoxY = y;
       const dBoxH = 124;
       doc.save();
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 7).fill('#18181B');
-      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 7).strokeColor('#3F3F46').lineWidth(0.9).stroke();
+      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).fill('#0F172A');
+      doc.roundedRect(x0, dBoxY, pageW, dBoxH, 4).strokeColor('#334155').lineWidth(0.9).stroke();
       doc.restore();
       doc.image(dispatch2Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
       y = dBoxY + dBoxH + 6;
@@ -1094,9 +1103,9 @@ async function generatePdfReport(
             .join(', ');
           return [`CPU ${Number(cpu) + 1}`, iv || '-'];
         });
-      y = drawPdfTable(doc, ['CPU', 'Intervals'], sd2Rows, [76, pageW - 76], x0, y, '#0F766E', -1, {
-        altRowBg: '#F0FDFA',
-        borderColor: '#CCFBF1',
+      y = drawPdfTable(doc, ['CPU', 'Intervals'], sd2Rows, [76, pageW - 76], x0, y, '#047857', -1, {
+        altRowBg: '#ECFDF5',
+        borderColor: '#A7F3D0',
       });
     }
 
@@ -1117,22 +1126,22 @@ async function generatePdfReport(
       [50, 45, 45, 45, 65, 85, 65, pageW - 400],
       x0,
       y + 2,
-      '#115E59',
+      '#047857',
       7,
-      { altRowBg: '#F0FDFA', borderColor: '#CCFBF1', rowH: 17.8 }
+      { altRowBg: '#ECFDF5', borderColor: '#A7F3D0', rowH: 17.8 }
     );
 
     if (fs.existsSync(g2Path)) {
       const minBox = 165;
       y = ensureSpace(y + 6, minBox + 18);
       const availH = Math.min(215, maxY - y - 4);
-      doc.font('DejaVuBold').fontSize(8.5).fillColor('#44403C')
+      doc.font('DejaVuBold').fontSize(8.5).fillColor('#334155')
         .text('g_2.png', x0, y);
       const boxY = y + 12;
       const boxH = Math.max(150, availH - 14);
       doc.save();
-      doc.roundedRect(x0, boxY, pageW, boxH, 7).fill('#FAF8F5');
-      doc.roundedRect(x0, boxY, pageW, boxH, 7).strokeColor('#D6D3D1').lineWidth(0.9).stroke();
+      doc.roundedRect(x0, boxY, pageW, boxH, 4).fill('#F8FAFC');
+      doc.roundedRect(x0, boxY, pageW, boxH, 4).strokeColor('#CBD5E1').lineWidth(0.9).stroke();
       doc.restore();
       doc.image(g2Path, x0 + 4, boxY + 4, { fit: [pageW - 8, boxH - 8], align: 'center', valign: 'center' });
       y = boxY + boxH + 6;
@@ -1167,15 +1176,15 @@ async function generatePdfReport(
         [70, 110, 90, pageW - 270],
         x0,
         y,
-        '#9A3412',
+        '#1E293B',
         -1,
         {
           rowH: 21,
           headerFontSize: 9.2,
           cellFontSize: 9.2,
           boldCells: false,
-          altRowBg: '#FFF7ED',
-          borderColor: '#FED7AA',
+          altRowBg: '#F1F5F9',
+          borderColor: '#CBD5E1',
         }
       );
       y += 14;
@@ -1204,9 +1213,9 @@ async function generatePdfReport(
         y,
         'Summary',
         summaryLines,
-        '#EFF6FF',
-        '#BFDBFE',
-        '#1E40AF'
+        '#F8FAFC',
+        '#CBD5E1',
+        '#312E81'
       );
     }
 
@@ -1216,9 +1225,13 @@ async function generatePdfReport(
       const savedBottom = doc.page.margins.bottom;
       doc.page.margins.bottom = 0;
       doc.save();
+      if (i > 0) {
+        doc.rect(0, 0, doc.page.width, 4).fill('#312E81');
+        doc.rect(0, 0, 120, 4).fill('#38BDF8');
+      }
       doc.moveTo(x0, doc.page.height - 28).lineTo(x0 + pageW, doc.page.height - 28)
-        .strokeColor('#E7E5E4').lineWidth(0.6).stroke();
-      doc.font('DejaVu').fontSize(8).fillColor('#78716C')
+        .strokeColor('#CBD5E1').lineWidth(0.7).stroke();
+      doc.font('DejaVu').fontSize(8).fillColor('#64748B')
         .text(`${i + 2} / ${range.count + 1}`, x0, doc.page.height - 22, {
           width: pageW,
           align: 'right',
