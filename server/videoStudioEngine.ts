@@ -421,7 +421,7 @@ export async function mergeAudioIntoReadyVideo(params: {
 }
 
 export const EDF_PART1_NARRATION_SCRIPT =
-  'أهلاً بكم في عرض المحاكاة الأكاديمية لجدولة المهام بأقرب موعدٍ نهائي قبل الحل. تتوزع عشرُ مهامٍ على ثلاثة معالجات بمدى زمنيٍ قدره ثمانٍ وعشرون وحدة؛ حيث أنجزت أربعُ مهامٍ قبل موعدها، بينما أخفقت ستٌ أخرى.';
+  'أهلاً بكم في العرض الأكاديمي لجدولة المهام بأقرب موعدٍ نهائي قبل الحل. تتوزع عشرُ مهامٍ على ثلاثة معالجات بمدى زمنيٍ قدره ثمانٍ وعشرون وحدة؛ حيث أنجزت أربعُ مهامٍ قبل موعدها، بينما أخفقت ستٌ أخرى.';
 
 export const EDF_PART1_HTML = `<!DOCTYPE html>
 <html lang="en" dir="ltr">
@@ -500,7 +500,7 @@ export const EDF_PART1_HTML = `<!DOCTYPE html>
       <div class="panel-title"><span>Gantt Chart — Attempt 1: Before Solution (0 → 28)</span><span style="color:#8b949e;font-size:11.5px;">Deadlines: 5, 7, 10, 12, 16, 20</span></div>
     </section>
   </main>
-  <footer class="out-footer"><span id="phaseText">EDF Simulation Complete</span><span id="elapsed">21.9s</span></footer>
+  <footer class="out-footer"><span id="phaseText">EDF Scheduling Complete</span><span id="elapsed">21.9s</span></footer>
 </div>
 <script>
 const part1Jobs = [
@@ -1675,7 +1675,7 @@ function drawEdfFrame(
 
   let phaseMsg = 'Initializing Non-Preemptive EDF Scheduler (3 CPUs, 10 Jobs)...';
   if (isCompleted) {
-    phaseMsg = `Simulation Complete — Met: ${metCount} | Missed: ${missedCount} | Makespan = ${model.makespan} units`;
+    phaseMsg = `EDF Scheduling Complete — Met: ${metCount} | Missed: ${missedCount} | Makespan = ${model.makespan} units`;
   } else if (activeIdx >= 0) {
     const ajId = model.dispatchOrder[activeIdx];
     const aj = model.jobs.find((x) => x.id === ajId);
@@ -2058,7 +2058,7 @@ export async function startHtmlToVideoRender(params: {
           job_id: jobId,
           status: 'running',
           percent: 32,
-          stage: 'جاري تصيير فيديو محاكاة الجدولة المتحرك بالزمن الكامل...',
+          stage: 'جاري تصيير فيديو جدولة EDF المتحرك بالزمن الكامل...',
         });
         const prepMs = Math.max(10, Date.now() - t0);
         await renderAnimatedEdfVideo({
@@ -2097,9 +2097,9 @@ export async function startHtmlToVideoRender(params: {
           format: fmt,
           has_audio: hasAudio,
           pipeline_metrics: buildPipelineMetrics({
-            operation: `تصيير محاكاة HTML المتحركة (${fmt.toUpperCase()})`,
+            operation: `تصيير عرض HTML المتحرك (${fmt.toUpperCase()})`,
             stages: [
-              { key: 'extract', stage: '1. تجهيز الصوت والمحاكاة', shortName: 'المشهد', duration_ms: prepMs },
+              { key: 'extract', stage: '1. تجهيز الصوت والمشهد', shortName: 'المشهد', duration_ms: prepMs },
               { key: 'render', stage: '2. تصيير الإطارات + FFmpeg', shortName: 'الترميز', duration_ms: encodeMs },
             ],
             wordCount: edfModel.jobs.length * 6,

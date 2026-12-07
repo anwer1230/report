@@ -291,16 +291,30 @@ async function startServer() {
       res.status(404).json({ error: `الملف غير موجود أو فارغ: ${safeName}` });
       return;
     }
+    const stat = fs.statSync(filePath);
     const ext = path.extname(safeName).toLowerCase();
-    res.setHeader('Content-Type', MIME_MAP[ext] || 'application/octet-stream');
+    const mime = MIME_MAP[ext] || 'application/octet-stream';
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName.replace(/"/g, '')}"`);
+    res.setHeader('Content-Length', String(stat.size));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Accept-Ranges', 'bytes');
-    res.download(filePath, safeName, (err) => {
-      if (err && !res.headersSent) {
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Type');
+    if (req.method === 'HEAD') {
+      res.status(200).end();
+      return;
+    }
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
         res.status(500).json({ error: 'تعذر تحميل ملف الفيديو' });
+      } else {
+        res.destroy();
       }
     });
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
   });
 
   app.get('/api/studio/media/:filename', (req, res) => {

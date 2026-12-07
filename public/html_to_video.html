@@ -130,13 +130,13 @@
                       <select id="studioSavedVideosSelect" class="form-select form-select-sm bg-dark text-white border-secondary" style="max-width:420px;" onchange="studioSelectSavedVideo(this.value)"></select>
                     </div>
                   </div>
-                  <video id="studioVideoReadyPlayer" controls playsinline preload="metadata" class="w-100 rounded border border-secondary" style="max-height:340px;background:#0d1117;"></video>
+                  <video id="studioVideoReadyPlayer" controls controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" playsinline preload="metadata" class="w-100 rounded border border-secondary" style="max-height:340px;background:#0d1117;"></video>
                   <div id="studioVideoReadyStatus" class="small text-info mt-1">⏳ جاري التحقق من الفيديو الجاهز...</div>
                   <div id="studioVerifiedSaveBar" class="d-none mt-2 p-2 rounded border border-success bg-success bg-opacity-25">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                       <span id="studioVerifiedSaveInfo" class="small text-white fw-bold">✅ تم تجهيز ملف الفيديو الحقيقي (MP4):</span>
                       <div class="d-flex flex-wrap gap-2">
-                        <a id="studioVerifiedBlobSaveLink" href="#" download="edf_live_youtube_hd_120s.mp4" type="video/mp4" class="btn btn-success btn-sm fw-bold px-3">
+                        <a id="studioVerifiedBlobSaveLink" href="#save-mp4" download="edf_live_youtube_hd_120s.mp4" type="video/mp4" onclick="return studioOnVerifiedBlobLinkClick(event);" class="btn btn-success btn-sm fw-bold px-3">
                           <i class="fas fa-save me-1"></i>حفظ ملف الفيديو (.mp4)
                         </a>
                         <button type="button" id="studioVerifiedShareBtn" class="btn btn-warning btn-sm fw-bold px-3 d-none" onclick="studioShareVerifiedVideoFile()">
@@ -626,7 +626,7 @@
           if (isGif) {
             videoBox.innerHTML = `<img src="${_pptxEsc(d.preview_url)}" alt="معاينة GIF" class="img-fluid rounded shadow-sm" style="max-height:320px;">`;
           } else {
-            videoBox.innerHTML = `<video controls playsinline class="w-100 rounded shadow-sm" style="max-height:340px;background:#000;" src="${_pptxEsc(d.preview_url)}"></video>`;
+            videoBox.innerHTML = `<video controls controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" playsinline class="w-100 rounded shadow-sm" style="max-height:340px;background:#000;" src="${_pptxEsc(d.preview_url)}"></video>`;
           }
         } else {
           videoBox.style.display = 'none';
@@ -727,17 +727,37 @@
       } catch(_) {}
     }
 
+    function studioOnVerifiedBlobLinkClick(ev) {
+      const link = ev && ev.currentTarget ? ev.currentTarget : document.getElementById('studioVerifiedBlobSaveLink');
+      const href = link ? (link.getAttribute('href') || '') : '';
+      if (!href.startsWith('blob:')) {
+        if (ev) ev.preventDefault();
+        studioDownloadReadyVideo();
+        return false;
+      }
+      return true;
+    }
+
     function _studioSaveBlobDirect(blobUrl, filename, mime) {
-      const a = document.createElement('a');
+      let targetDoc = document;
+      let targetUrl = blobUrl;
+      try {
+        if (window.parent && window.parent !== window && window.parent.document && window.parent.document.body) {
+          targetDoc = window.parent.document;
+        }
+      } catch(_) {
+        targetDoc = document;
+      }
+      const a = targetDoc.createElement('a');
       a.style.display = 'none';
-      a.href = blobUrl;
+      a.href = targetUrl;
       a.download = filename;
       a.type = mime;
-      document.body.appendChild(a);
+      targetDoc.body.appendChild(a);
       a.click();
       setTimeout(() => {
-        try { document.body.removeChild(a); } catch(_) {}
-      }, 2000);
+        try { targetDoc.body.removeChild(a); } catch(_) {}
+      }, 2500);
     }
 
     async function _studioFetchAndVerifyMediaDownload(previewUrl, filename, knownSize, btnEl) {
@@ -769,16 +789,21 @@
               ? `<i class="fas fa-spinner fa-spin me-1"></i>جاري سحب الفيديو ${pct}%...`
               : `<i class="fas fa-spinner fa-spin me-1"></i>جاري جلب الفيديو...`;
           }
+          _studioSetReadyStatus(
+            totalSize > 0
+              ? `⏳ جاري تجهيز ملف الفيديو الحقيقي (.mp4) للتحميل (${pct}%)...`
+              : '⏳ جاري تجهيز ملف الفيديو الحقيقي (.mp4) للتحميل...'
+          );
 
           const r = await fetch(baseMediaUrl, {
             headers: { Range: `bytes=${offset}-${reqEnd}` },
-            credentials: 'same-origin',
+            credentials: 'include',
             cache: 'no-store',
           });
 
           const ct = (r.headers.get('content-type') || '').toLowerCase();
-          if (ct.includes('text/html')) {
-            throw new Error('استجاب الخادم بصفحة HTML بدلاً من الفيديو — أعد المحاولة بعد تحديث الصفحة');
+          if ((r.redirected && /cookie_check/i.test(r.url)) || ct.includes('text/html')) {
+            throw new Error('استجاب الخادم بصفحة التحقق HTML بدلاً من الفيديو — حدّث الصفحة ثم اضغط تحميل الفيديو (MP4)');
           }
           if (!r.ok && r.status !== 206) {
             throw new Error(`تعذر جلب الفيديو من الخادم (HTTP ${r.status})`);
@@ -799,7 +824,7 @@
           if (offset === 0) {
             const firstBytes = new Uint8Array(ab, 0, Math.min(32, ab.byteLength));
             if (!_studioHasValidVideoHeader(firstBytes, name)) {
-              throw new Error('البيانات المستلمة ليست ملف فيديو صالحاً — أعد المحاولة');
+              throw new Error('البيانات المستلمة ليست ملف فيديو MP4 صالحاً — أعد المحاولة');
             }
           }
 
@@ -822,8 +847,10 @@
         _studioVerifiedBlobCache[cacheKey] = { blob: fullBlob, blobUrl, fileObj };
         _studioRevealVerifiedSaveBar(blobUrl, name, mime, fullBlob.size, fileObj);
         _studioSaveBlobDirect(blobUrl, name, mime);
-        pptxShowToast(`📥 تم تحميل ملف الفيديو الحقيقي (${name}) — إذا لم يبدأ الحفظ التلقائي على هاتفك اضغط زر «حفظ ملف الفيديو (.mp4)» الأخضر أدناه.`, true);
+        _studioSetReadyStatus(`✅ ملف ${name} جاهز ومحقق بصيغة ${mime}`);
+        pptxShowToast(`📥 تم تجهيز ملف الفيديو الحقيقي (${name}) — إذا لم يبدأ الحفظ التلقائي اضغط زر «حفظ ملف الفيديو (.mp4)» الأخضر أدناه.`, true);
       } catch (e) {
+        _studioSetReadyStatus(e.message || 'تعذر تحميل ملف الفيديو', true);
         pptxShowError(e.message || 'تعذر تحميل ملف الفيديو');
       } finally {
         if (btnEl) {

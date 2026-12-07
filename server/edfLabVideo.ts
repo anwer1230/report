@@ -161,9 +161,9 @@ function buildSceneSpecs(run: RunResult): { scenes: SceneSpec[]; mods: DeadlineM
       endSec: 0,
       speechDurSec: 0,
       enNarration:
-        `First, let's open a new project in the EDF simulator and lock the architecture settings: ${cpus} identical CPUs, Non-Preemptive EDF scheduling policy, and the First Available CPU rule.`,
+        `First, let's open EDF Real-Time Scheduler and configure the project architecture in edf_project: ${cpus} identical CPUs, Non-Preemptive EDF scheduling policy, and the First Available CPU rule.`,
       subtitles: [
-        { startFrac: 0.0, endFrac: 0.48, arText: 'فتح مشروع جديد وضبط إعدادات المحاكي الفعلية لبيئة EDF' },
+        { startFrac: 0.0, endFrac: 0.48, arText: 'فتح برنامج EDF Real-Time Scheduler وضبط إعدادات المعالجات الفعلية' },
         { startFrac: 0.48, endFrac: 1.0, arText: `تعيين ${cpus} معالجات متماثلة • سياسة Non-Preemptive EDF • أول معالج متاح` },
       ],
     },
@@ -187,9 +187,9 @@ function buildSceneSpecs(run: RunResult): { scenes: SceneSpec[]; mods: DeadlineM
       endSec: 0,
       speechDurSec: 0,
       enNarration:
-        `Let's click Simulate to run Attempt 1. Across our ${cpus} CPUs, makespan reaches ${makespan1} units, with ${metCount} jobs met and ${missCount} missed deadlines. ${missedFocusEn}`,
+        `Let's click Run EDF to execute Attempt 1. Across our ${cpus} CPUs, makespan reaches ${makespan1} units, with ${metCount} jobs met and ${missCount} missed deadlines. ${missedFocusEn}`,
       subtitles: [
-        { startFrac: 0.0, endFrac: 0.36, arText: `تشغيل المحاكاة الأولى (Attempt 1): نجحت ${metCount} مهام وأخفقت ${missCount} مهام (Makespan = ${makespan1})` },
+        { startFrac: 0.0, endFrac: 0.36, arText: `تشغيل جدولة EDF الأولى (Attempt 1): نجحت ${metCount} مهام وأخفقت ${missCount} مهام (Makespan = ${makespan1})` },
         {
           startFrac: 0.36,
           endFrac: 0.72,
@@ -213,7 +213,7 @@ function buildSceneSpecs(run: RunResult): { scenes: SceneSpec[]; mods: DeadlineM
       endSec: 0,
       speechDurSec: 0,
       enNarration:
-        `To resolve the ${missCount} deadline misses cleanly without changing processor count, we apply our proposed solution by updating ${modSummaryEn}. Let's update each target deadline cell right inside the simulator.`,
+        `To resolve the ${missCount} deadline misses cleanly without changing processor count, we apply our proposed solution by updating ${modSummaryEn}. Let's update each target deadline cell right inside EDF Real-Time Scheduler.`,
       subtitles: [
         { startFrac: 0.0, endFrac: 0.45, arText: 'الحل المقترح: تعديل المواعيد النهائية وفق ملاحظات المفكرة' },
         {
@@ -232,7 +232,7 @@ function buildSceneSpecs(run: RunResult): { scenes: SceneSpec[]; mods: DeadlineM
       endSec: 0,
       speechDurSec: 0,
       enNarration:
-        `Now let's run Simulate for Attempt 2. Every single job completes on time across ${run.solution.cpus} CPUs, makespan is ${makespan2} units, missed deadlines drop to zero, and all ${run.solution.checks.length} verification rows show OK.`,
+        `Now let's click Run EDF for Attempt 2. Every single job completes on time across ${run.solution.cpus} CPUs, makespan is ${makespan2} units, missed deadlines drop to zero, and all ${run.solution.checks.length} verification rows show OK.`,
       subtitles: [
         { startFrac: 0.0, endFrac: 0.45, arText: `تشغيل الجدولة الثانية بعد الحل: 0 تجاوزات ونجاح ${run.solution.checks.length} مهام (Makespan = ${makespan2})` },
         { startFrac: 0.45, endFrac: 1.0, arText: 'التحقق الكامل من أزمنة الانتهاء لجميع المهام — جميع الحالات OK 100%' },
@@ -258,7 +258,7 @@ function buildSceneSpecs(run: RunResult): { scenes: SceneSpec[]; mods: DeadlineM
       endSec: 0,
       speechDurSec: 0,
       enNarration:
-        `Finally, compare Attempt 1 on the left with ${missCount} missed deadlines against Attempt 2 on the right with zero misses and full schedulability. Thanks for watching this EDF lab walkthrough.`,
+        `Finally, compare Attempt 1 on the left with ${missCount} missed deadlines against Attempt 2 on the right with zero misses and full schedulability inside EDF Real-Time Scheduler.`,
       subtitles: [
         { startFrac: 0.0, endFrac: 0.55, arText: `مقارنة ختامية: المحاولة الأولى (${missCount} تجاوزات) مقابل الحل النهائي (0 تجاوزات)` },
         { startFrac: 0.55, endFrac: 1.0, arText: `Makespan = ${makespan2} وحدة زمنية • نجاح الجدولة بنسبة 100% على 3 معالجات` },
@@ -656,7 +656,7 @@ function drawArabicSubtitle(ctx: Ctx2D, W: number, H: number, arText: string, ha
   ctx.restore();
 }
 
-function drawSimulatorChrome(
+function drawEdfWindowChrome(
   ctx: Ctx2D,
   W: number,
   H: number,
@@ -665,114 +665,236 @@ function drawSimulatorChrome(
     activeActionBtn?: string;
     cpuBadge: string;
     policyBadge: string;
+    activeTabIdx?: number;
   }
-): { bodyX: number; bodyY: number; bodyW: number; bodyH: number; simBtnRect: { x: number; y: number; w: number; h: number }; newBtnRect: { x: number; y: number; w: number; h: number }; expBtnRect: { x: number; y: number; w: number; h: number } } {
-  // Desktop canvas backdrop
+): {
+  bodyX: number;
+  bodyY: number;
+  bodyW: number;
+  bodyH: number;
+  simBtnRect: { x: number; y: number; w: number; h: number };
+  newBtnRect: { x: number; y: number; w: number; h: number };
+  expBtnRect: { x: number; y: number; w: number; h: number };
+} {
+  // Desktop gradient & grid overlay matching src/index.css
   const desk = ctx.createLinearGradient(0, 0, W, H);
-  desk.addColorStop(0, '#0f172a');
-  desk.addColorStop(1, '#1e293b');
+  desk.addColorStop(0, '#07162b');
+  desk.addColorStop(0.48, '#0d2849');
+  desk.addColorStop(1, '#123863');
   ctx.fillStyle = desk;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle simulator desktop window (with margins for subtitles at bottom)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < W; gx += 36) {
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, H);
+    ctx.stroke();
+  }
+  for (let gy = 0; gy < H; gy += 36) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(W, gy);
+    ctx.stroke();
+  }
+
+  // Main EDF Real-Time Scheduler window matching src/App.tsx
   const wx = 32;
-  const wy = 22;
+  const wy = 20;
   const ww = W - 64;
-  const wh = H - 116;
+  const wh = H - 112;
 
   roundRectPath(ctx, wx, wy, ww, wh, 14);
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = '#f4f7fa';
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#334155';
   ctx.stroke();
 
-  // Title bar
   ctx.save();
   roundRectPath(ctx, wx, wy, ww, wh, 14);
   ctx.clip();
 
+  // 1. Real Title Bar: from-edf-navy (#0b2545) via-edf-blue (#134074) to-edf-navy (#0b2545)
   const bar = ctx.createLinearGradient(wx, wy, wx + ww, wy);
   bar.addColorStop(0, '#0b2545');
   bar.addColorStop(0.5, '#134074');
   bar.addColorStop(1, '#0b2545');
   ctx.fillStyle = bar;
-  ctx.fillRect(wx, wy, ww, 50);
+  ctx.fillRect(wx, wy, ww, 44);
+
+  // Lightning badge icon matching App.tsx
+  roundRectPath(ctx, wx + 16, wy + 9, 26, 26, 6);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(wx + 30, wy + 13);
+  ctx.lineTo(wx + 22, wy + 23);
+  ctx.lineTo(wx + 29, wy + 23);
+  ctx.lineTo(wx + 28, wy + 31);
+  ctx.lineTo(wx + 36, wy + 21);
+  ctx.lineTo(wx + 29, wy + 21);
+  ctx.closePath();
+  ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 19px "DejaVu Sans Bold", sans-serif';
+  ctx.font = 'bold 17px "DejaVu Sans Bold", sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Cheddar / EDF Real-Time Simulator  —  OS Lab Project', wx + 22, wy + 25);
+  ctx.fillText('EDF Real-Time Scheduler', wx + 52, wy + 22);
 
-  ctx.fillStyle = '#93c5fd';
-  ctx.font = 'bold 14px "DejaVu Sans Mono Bold", monospace';
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+  ctx.font = '14px "DejaVu Sans Mono", monospace';
+  ctx.fillText('—  edf_project (3 CPUs)', wx + 278, wy + 22);
+
+  // Window control icons (Minimize / Maximize / Close) + live status
+  ctx.fillStyle = '#bae6fd';
+  ctx.font = 'bold 13px "DejaVu Sans Mono Bold", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(opts.statusRight, wx + ww - 22, wy + 25);
+  ctx.fillText(opts.statusRight, wx + ww - 116, wy + 22);
 
-  // Toolbar strip
-  const ty = wy + 50;
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillRect(wx, ty, ww, 54);
+  const ctrlY = wy + 9;
+  for (let ci = 0; ci < 3; ci++) {
+    const cx = wx + ww - 96 + ci * 28;
+    roundRectPath(ctx, cx, ctrlY, 24, 24, 5);
+    ctx.fillStyle = ci === 2 ? 'rgba(220, 38, 38, 0.72)' : 'rgba(255, 255, 255, 0.12)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px "DejaVu Sans Bold", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ci === 0 ? '—' : ci === 1 ? '□' : '×', cx + 12, ctrlY + 12);
+  }
+
+  // 2. Real Menu Bar (File, Edit, View, Tools, Help)
+  const my = wy + 44;
+  ctx.fillStyle = '#e9eff6';
+  ctx.fillRect(wx, my, ww, 30);
   ctx.strokeStyle = '#cbd5e1';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(wx, ty + 54);
-  ctx.lineTo(wx + ww, ty + 54);
+  ctx.moveTo(wx, my + 30);
+  ctx.lineTo(wx + ww, my + 30);
+  ctx.stroke();
+
+  const menus = ['File', 'Edit', 'View', 'Tools', 'Help'];
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 13px "DejaVu Sans", sans-serif';
+  ctx.textAlign = 'left';
+  let mx = wx + 20;
+  for (const m of menus) {
+    ctx.fillText(m, mx, my + 15);
+    mx += 64;
+  }
+
+  // 3. Real Quick Toolbar (#f8fafc)
+  const ty = my + 30;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(wx, ty, ww, 46);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(wx, ty + 46);
+  ctx.lineTo(wx + ww, ty + 46);
   ctx.stroke();
 
   const btns = [
-    { key: 'new', label: 'New Project', x: wx + 20, w: 144, bg: '#ffffff', fg: '#0f172a' },
-    { key: 'load', label: 'Load 10 Jobs', x: wx + 176, w: 152, bg: '#ffffff', fg: '#0f172a' },
-    { key: 'sim', label: 'Simulate EDF', x: wx + 340, w: 168, bg: '#15803d', fg: '#ffffff' },
-    { key: 'export', label: 'Export Gantt PNG', x: wx + 520, w: 196, bg: '#1d4ed8', fg: '#ffffff' },
+    { key: 'sim', label: '▶  Run EDF', x: wx + 18, w: 126, bg: '#134074', fg: '#ffffff', br: '#0b2545' },
+    { key: 'new', label: '↺  Reset', x: wx + 154, w: 112, bg: '#ffffff', fg: '#134074', br: '#cbd5e1' },
+    { key: 'load', label: '+  Add Job', x: wx + 276, w: 116, bg: '#ffffff', fg: '#15803d', br: '#cbd5e1' },
+    { key: 'export', label: 'Gantt (PNG)', x: wx + 402, w: 132, bg: '#ffffff', fg: '#1d6fa5', br: '#cbd5e1' },
+    { key: 'pdf', label: 'PDF (7p)', x: wx + 544, w: 102, bg: '#ffffff', fg: '#b91c1c', br: '#cbd5e1' },
   ];
 
   for (const b of btns) {
     const active = opts.activeActionBtn === b.key;
-    roundRectPath(ctx, b.x, ty + 9, b.w, 36, 8);
+    roundRectPath(ctx, b.x, ty + 7, b.w, 32, 7);
     ctx.fillStyle = active ? '#facc15' : b.bg;
     ctx.fill();
-    ctx.lineWidth = active ? 2.2 : 1;
-    ctx.strokeStyle = active ? '#854d0e' : '#94a3b8';
+    ctx.lineWidth = active ? 2 : 1;
+    ctx.strokeStyle = active ? '#854d0e' : b.br;
     ctx.stroke();
     ctx.fillStyle = active ? '#0f172a' : b.fg;
-    ctx.font = 'bold 14px "DejaVu Sans Bold", sans-serif';
+    ctx.font = 'bold 13px "DejaVu Sans Bold", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(b.label, b.x + b.w / 2, ty + 27);
+    ctx.fillText(b.label, b.x + b.w / 2, ty + 23);
   }
 
-  // Right-side Config badges inside toolbar
-  ctx.textAlign = 'left';
+  // Right-side config pills inside toolbar
   const badges = [
-    { txt: opts.cpuBadge, x: wx + 744, w: 215, bg: '#dbeafe', fg: '#1e3a8a', br: '#93c5fd' },
-    { txt: opts.policyBadge, x: wx + 972, w: 280, bg: '#fef3c7', fg: '#92400e', br: '#fcd34d' },
-    { txt: 'Rule: First Available CPU', x: wx + 1264, w: 245, bg: '#dcfce7', fg: '#166534', br: '#86efac' },
+    { txt: opts.cpuBadge, x: wx + 720, w: 230, bg: '#eff6ff', fg: '#1e3a8a', br: '#bfdbfe' },
+    { txt: opts.policyBadge, x: wx + 962, w: 300, bg: '#fef3c7', fg: '#92400e', br: '#fcd34d' },
+    { txt: 'Rule: First Available CPU', x: wx + 1274, w: 235, bg: '#dcfce7', fg: '#166534', br: '#86efac' },
   ];
   for (const bd of badges) {
-    roundRectPath(ctx, bd.x, ty + 11, bd.w, 32, 7);
+    roundRectPath(ctx, bd.x, ty + 8, bd.w, 30, 7);
     ctx.fillStyle = bd.bg;
     ctx.fill();
     ctx.strokeStyle = bd.br;
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = bd.fg;
-    ctx.font = 'bold 13px "DejaVu Sans Bold", sans-serif';
+    ctx.font = 'bold 12.5px "DejaVu Sans Bold", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(bd.txt, bd.x + bd.w / 2, ty + 27);
+    ctx.fillText(bd.txt, bd.x + bd.w / 2, ty + 23);
+  }
+
+  // 4. Real Workspace Tabs Strip (#eef3f8)
+  const tabY = ty + 46;
+  ctx.fillStyle = '#eef3f8';
+  ctx.fillRect(wx, tabY, ww, 32);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(wx, tabY + 32);
+  ctx.lineTo(wx + ww, tabY + 32);
+  ctx.stroke();
+
+  const tabItems = [
+    '1. Jobs, Proof & Solution',
+    '2. Gantt Charts & Verification',
+    '3. Terminal & Repository',
+    '4. Final PDF Report',
+    '5. Plagiarism & AI Check',
+  ];
+  const activeTabIdx = opts.activeTabIdx ?? 0;
+  let tx = wx + 18;
+  for (let ti = 0; ti < tabItems.length; ti++) {
+    const label = tabItems[ti];
+    const tw = label.length * 8.1 + 30;
+    const isAct = ti === activeTabIdx;
+    if (isAct) {
+      roundRectPath(ctx, tx, tabY + 4, tw, 29, 7);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.stroke();
+    }
+    ctx.fillStyle = isAct ? '#0b2545' : '#475569';
+    ctx.font = isAct ? 'bold 12.5px "DejaVu Sans Bold", sans-serif' : '12.5px "DejaVu Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, tx + tw / 2, tabY + 19);
+    tx += tw + 8;
   }
 
   ctx.restore();
 
   return {
     bodyX: wx + 18,
-    bodyY: ty + 68,
+    bodyY: tabY + 42,
     bodyW: ww - 36,
-    bodyH: wh - 122,
-    newBtnRect: { x: btns[0].x + btns[0].w / 2, y: ty + 27, w: btns[0].w, h: 36 },
-    simBtnRect: { x: btns[2].x + btns[2].w / 2, y: ty + 27, w: btns[2].w, h: 36 },
-    expBtnRect: { x: btns[3].x + btns[3].w / 2, y: ty + 27, w: btns[3].w, h: 36 },
+    bodyH: wh - (tabY - wy) - 52,
+    newBtnRect: { x: btns[1].x + btns[1].w / 2, y: ty + 23, w: btns[1].w, h: 32 },
+    simBtnRect: { x: btns[0].x + btns[0].w / 2, y: ty + 23, w: btns[0].w, h: 32 },
+    expBtnRect: { x: btns[3].x + btns[3].w / 2, y: ty + 23, w: btns[3].w, h: 32 },
   };
 }
 
@@ -1375,21 +1497,22 @@ async function renderEdfLabVideoCore(opts: {
 
             ctx.fillStyle = '#cbd5e1';
             ctx.font = '20px "DejaVu Sans", sans-serif';
-            ctx.fillText('Real Simulator Environment • Step-by-Step Execution & Gantt Output', width / 2, 625);
+            ctx.fillText('EDF Real-Time Scheduler — edf_project (3 CPUs) • Step-by-Step Execution & Gantt Output', width / 2, 625);
             ctx.restore();
           } else if (sc.key === 'setup') {
-            const box = drawSimulatorChrome(ctx, width, height, {
-              statusRight: 'Ready — New Project Wizard',
+            const box = drawEdfWindowChrome(ctx, width, height, {
+              statusRight: 'Ready — Architecture Setup',
               activeActionBtn: p < 0.32 ? 'new' : undefined,
-              cpuBadge: p >= 0.42 ? `Processors: ${run.baseCpus} Identical CPUs ✓` : 'Processors: Unset',
-              policyBadge: p >= 0.65 ? 'Policy: Non-Preemptive EDF ✓' : 'Policy: Select...',
+              cpuBadge: p >= 0.42 ? `CPUs: ${run.baseCpus} Identical ✓` : 'CPUs: Unset',
+              policyBadge: p >= 0.65 ? 'Policy: non_preemptive ✓' : 'Policy: Select...',
+              activeTabIdx: 0,
             });
 
             // Hardware & Scheduler Configuration Dialog inside workspace
             const dw = 920;
-            const dh = 540;
+            const dh = 500;
             const dx = box.bodyX + (box.bodyW - dw) / 2;
-            const dy = box.bodyY + 80;
+            const dy = box.bodyY + 60;
             roundRectPath(ctx, dx, dy, dw, dh, 14);
             ctx.fillStyle = '#ffffff';
             ctx.fill();
@@ -1403,7 +1526,7 @@ async function renderEdfLabVideoCore(opts: {
             ctx.font = 'bold 19px "DejaVu Sans Bold", sans-serif';
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
-            ctx.fillText('Hardware & Scheduler Configuration', dx + 24, dy + 27);
+            ctx.fillText('EDF Scheduler Configuration (edf_project)', dx + 24, dy + 27);
 
             const fields = [
               {
@@ -1444,7 +1567,7 @@ async function renderEdfLabVideoCore(opts: {
               ctx.fillText(fld.val, dx + 362, fld.y);
             }
 
-            // Cursor moves from New Project -> CPU field -> Policy field -> Rule field
+            // Cursor moves from Reset/Config -> CPU field -> Policy field -> Rule field
             let curX = box.newBtnRect.x;
             let curY = box.newBtnRect.y;
             let clickR = 0;
@@ -1470,16 +1593,17 @@ async function renderEdfLabVideoCore(opts: {
             }
             drawCursor(ctx, curX, curY, clickR);
           } else if (sc.key === 'input') {
-            const box = drawSimulatorChrome(ctx, width, height, {
+            const box = drawEdfWindowChrome(ctx, width, height, {
               statusRight: `Input Set: ${run.jobs.length} Real-Time Jobs`,
-              cpuBadge: `Processors: ${run.baseCpus} Identical CPUs ✓`,
-              policyBadge: 'Policy: Non-Preemptive EDF ✓',
+              cpuBadge: `CPUs: ${run.baseCpus} Identical ✓`,
+              policyBadge: 'Policy: non_preemptive ✓',
+              activeTabIdx: 0,
             });
 
             const revealed = Math.max(1, Math.min(run.jobs.length, Math.ceil(p * (run.jobs.length + 1))));
             const hlIdx = Math.min(run.jobs.length - 1, Math.floor(p * run.jobs.length));
 
-            drawJobsTable(ctx, box.bodyX, box.bodyY, 1080, 560, run, {
+            drawJobsTable(ctx, box.bodyX, box.bodyY, 1080, 540, run, {
               revealRows: revealed,
               highlightRowIdx: hlIdx,
             });
@@ -1487,7 +1611,7 @@ async function renderEdfLabVideoCore(opts: {
             // Right feasibility panel showing real EDF engine feasibility stats
             const fx = box.bodyX + 1104;
             const fw = box.bodyW - 1104;
-            roundRectPath(ctx, fx, box.bodyY, fw, 560, 10);
+            roundRectPath(ctx, fx, box.bodyY, fw, 540, 10);
             ctx.fillStyle = '#ffffff';
             ctx.fill();
             ctx.strokeStyle = '#cbd5e1';
@@ -1506,7 +1630,7 @@ async function renderEdfLabVideoCore(opts: {
               `Available Capacity (${run.baseCpus}×Dmax): ${run.feasibility.totalCapacity} units`,
               run.feasibility.criticalWindow
                 ? `Critical Window [0..${run.feasibility.criticalWindow.windowEnd}]: Demand ${run.feasibility.criticalWindow.demand} > Cap ${run.feasibility.criticalWindow.baseCapacity}`
-                : 'Ready for EDF Simulation',
+                : 'Ready for EDF Execution',
             ];
             let sy = box.bodyY + 86;
             for (const sLine of fStats) {
@@ -1527,7 +1651,7 @@ async function renderEdfLabVideoCore(opts: {
             let zoomScale = 1.0;
             let focusX = width / 2;
             let focusY = height / 2;
-            const ganttRect = { x: 50, y: 144, w: 1820, h: 492 };
+            const ganttRect = { x: 50, y: 170, w: 1820, h: 460 };
 
             let zoomAlpha = 0;
             if (p >= 0.45 && p <= 0.90) {
@@ -1536,7 +1660,7 @@ async function renderEdfLabVideoCore(opts: {
               else zoomAlpha = 1;
               zoomScale = lerp(1.0, 1.58, zoomAlpha);
               focusX = lerp(width / 2, 740, zoomAlpha);
-              focusY = lerp(height / 2, 415, zoomAlpha);
+              focusY = lerp(height / 2, 435, zoomAlpha);
             }
 
             ctx.save();
@@ -1544,15 +1668,17 @@ async function renderEdfLabVideoCore(opts: {
             ctx.scale(zoomScale, zoomScale);
             ctx.translate(-focusX, -focusY);
 
-            const box = drawSimulatorChrome(ctx, width, height, {
+            const box = drawEdfWindowChrome(ctx, width, height, {
               statusRight: `Attempt 1  •  Makespan=${run.attempt1.makespan}  •  Missed=${run.attempt1.missed.length}`,
               activeActionBtn: p < 0.14 ? 'sim' : undefined,
-              cpuBadge: `Processors: ${run.baseCpus} Identical CPUs`,
+              cpuBadge: `CPUs: ${run.baseCpus} Identical`,
               policyBadge: 'Attempt 1: Original Deadlines',
+              activeTabIdx: 1,
             });
 
             const simRev = p < 0.08 ? 0 : easeOut(clamp((p - 0.08) / 0.34, 0, 1));
-            const { jobCenter } = drawGanttPanel(ctx, box.bodyX, box.bodyY, box.bodyW, 470, {
+            const ganttH = Math.min(445, box.bodyH - 220);
+            const { jobCenter } = drawGanttPanel(ctx, box.bodyX, box.bodyY, box.bodyW, ganttH, {
               title: `Gantt Chart — Attempt 1 (Before Solution)   |   Makespan = ${run.attempt1.makespan}   |   Met = ${run.jobs.length - run.attempt1.missed.length}   |   Missed = ${run.attempt1.missed.length}`,
               attempt: run.attempt1,
               jobs: run.jobs,
@@ -1579,7 +1705,15 @@ async function renderEdfLabVideoCore(opts: {
               ctx.fillText('Bottleneck Misses: j6 (8 > d=5)  &  j5 (17 > d=10)', midTargetX, midTargetY + 80);
             }
 
-            drawConsolePanel(ctx, box.bodyX, box.bodyY + 486, box.bodyW, box.bodyH - 486, attempt1Stdout, 'fail');
+            drawConsolePanel(
+              ctx,
+              box.bodyX,
+              box.bodyY + ganttH + 14,
+              box.bodyW,
+              box.bodyH - ganttH - 14,
+              attempt1Stdout,
+              'fail'
+            );
 
             if (p < 0.16) {
               const click = p > 0.05 && p < 0.12 ? 1 - (p - 0.05) / 0.07 : 0;
@@ -1589,14 +1723,15 @@ async function renderEdfLabVideoCore(opts: {
             }
             ctx.restore();
           } else if (sc.key === 'solution_edit') {
-            const box = drawSimulatorChrome(ctx, width, height, {
+            const box = drawEdfWindowChrome(ctx, width, height, {
               statusRight: 'Editing Deadlines — Proposed Solution',
-              cpuBadge: `Processors: ${run.baseCpus} Identical CPUs`,
+              cpuBadge: `CPUs: ${run.baseCpus} Identical`,
               policyBadge: 'Solution: Deadline Relaxation',
+              activeTabIdx: 0,
             });
 
             const modProg = clamp((p - 0.12) / 0.82, 0, 1);
-            const cellTargets = drawJobsTable(ctx, box.bodyX, box.bodyY, 1080, 560, run, {
+            const cellTargets = drawJobsTable(ctx, box.bodyX, box.bodyY, 1080, 540, run, {
               showModCells: true,
               modProgress: modProg,
               mods,
@@ -1606,7 +1741,7 @@ async function renderEdfLabVideoCore(opts: {
             const nx = box.bodyX + 1110;
             const ny = box.bodyY;
             const nw = box.bodyW - 1110;
-            const nh = 560;
+            const nh = 540;
             roundRectPath(ctx, nx, ny, nw, nh, 12);
             ctx.fillStyle = '#fffbeb';
             ctx.fill();
@@ -1686,15 +1821,17 @@ async function renderEdfLabVideoCore(opts: {
             ctx.scale(zoomScale, zoomScale);
             ctx.translate(-focusX, -focusY);
 
-            const box = drawSimulatorChrome(ctx, width, height, {
+            const box = drawEdfWindowChrome(ctx, width, height, {
               statusRight: `Attempt 2  •  Scheduled=${run.solution.checks.length}/${run.solution.checks.length}  •  Missed=0 ✓`,
               activeActionBtn: p < 0.14 ? 'sim' : undefined,
-              cpuBadge: `Processors: ${run.solution.cpus} Identical CPUs`,
+              cpuBadge: `CPUs: ${run.solution.cpus} Identical`,
               policyBadge: 'Attempt 2: EDF SUCCESS (0 Missed)',
+              activeTabIdx: 1,
             });
 
             const simRev = p < 0.06 ? 0 : easeOut(clamp((p - 0.06) / 0.28, 0, 1));
-            drawGanttPanel(ctx, box.bodyX, box.bodyY, 960, 440, {
+            const ganttH = Math.min(420, box.bodyH - 220);
+            drawGanttPanel(ctx, box.bodyX, box.bodyY, 960, ganttH, {
               title: `Gantt Chart — Attempt 2 (After Solution)   |   Makespan = ${run.solution.makespan}   |   Missed = 0 ✓`,
               attempt: run.solution,
               jobs: run.solutionJobs,
@@ -1702,12 +1839,20 @@ async function renderEdfLabVideoCore(opts: {
             });
 
             // Verification Table (10 rows OK) on right
-            drawJobsTable(ctx, box.bodyX + 980, box.bodyY, box.bodyW - 980, 550, run, {
+            drawJobsTable(ctx, box.bodyX + 980, box.bodyY, box.bodyW - 980, Math.min(540, box.bodyH), run, {
               showStatusCols: true,
               checks: run.solution.checks,
             });
 
-            drawConsolePanel(ctx, box.bodyX, box.bodyY + 458, 960, box.bodyH - 458, attempt2Stdout, 'ok');
+            drawConsolePanel(
+              ctx,
+              box.bodyX,
+              box.bodyY + ganttH + 14,
+              960,
+              box.bodyH - ganttH - 14,
+              attempt2Stdout,
+              'ok'
+            );
 
             if (p < 0.16) {
               const click = p > 0.05 && p < 0.12 ? 1 - (p - 0.05) / 0.07 : 0;
@@ -1715,18 +1860,19 @@ async function renderEdfLabVideoCore(opts: {
             }
             ctx.restore();
           } else if (sc.key === 'export_snapshot') {
-            const box = drawSimulatorChrome(ctx, width, height, {
+            const box = drawEdfWindowChrome(ctx, width, height, {
               statusRight: 'Exported: output/g_2.png  •  Verified Deliverable',
               activeActionBtn: p < 0.25 ? 'export' : undefined,
-              cpuBadge: `Processors: ${run.solution.cpus} Identical CPUs`,
+              cpuBadge: `CPUs: ${run.solution.cpus} Identical`,
               policyBadge: 'Result: EDF SUCCESS ✓',
+              activeTabIdx: 1,
             });
 
             // Clean Output Snapshot Window (Strictly g_2.png + EDF stdout, NO full report pages)
             const snapW = 1480;
-            const snapH = 740;
+            const snapH = Math.min(690, box.bodyH - 12);
             const sx = box.bodyX + (box.bodyW - snapW) / 2;
-            const sy = box.bodyY + 12;
+            const sy = box.bodyY + 6;
 
             roundRectPath(ctx, sx, sy, snapW, snapH, 12);
             ctx.fillStyle = '#ffffff';
@@ -1745,7 +1891,7 @@ async function renderEdfLabVideoCore(opts: {
 
             if (g2Img) {
               const imgMaxW = snapW - 72;
-              const imgMaxH = 445;
+              const imgMaxH = Math.max(300, snapH - 255);
               const aspect = g2Img.width / g2Img.height;
               let dw = imgMaxW;
               let dh = dw / aspect;
@@ -1754,14 +1900,14 @@ async function renderEdfLabVideoCore(opts: {
                 dw = dh * aspect;
               }
               const ix = sx + (snapW - dw) / 2;
-              const iy = sy + 68;
+              const iy = sy + 64;
               ctx.drawImage(g2Img, ix, iy, dw, dh);
               ctx.strokeStyle = '#e2e8f0';
               ctx.lineWidth = 1.5;
               ctx.strokeRect(ix, iy, dw, dh);
             }
 
-            drawConsolePanel(ctx, sx + 36, sy + 532, snapW - 72, 184, attempt2Stdout, 'ok');
+            drawConsolePanel(ctx, sx + 36, sy + snapH - 180, snapW - 72, 166, attempt2Stdout, 'ok');
 
             if (p < 0.25) {
               const click = p > 0.12 && p < 0.2 ? 1 - (p - 0.12) / 0.08 : 0;
@@ -1890,7 +2036,7 @@ let _readyYoutubeVideoPromise: Promise<Record<string, unknown>> | null = null;
 
 function computeRunSignature(run: RunResult): string {
   const payload = {
-    v: 'yt-hd-1950k-v2',
+    v: 'yt-hd-1950k-v3-real-chrome',
     baseCpus: run.baseCpus,
     mode: run.mode,
     strategy: run.strategy,
@@ -2041,7 +2187,7 @@ export async function startLiveEdfLabVideoRender(params: {
     percent: 5,
     stage: silent
       ? 'جاري تجهيز فيديو بيئة EDF الفعلية بدون صوت (120 ثانية · 1080p HD ليوتيوب)...'
-      : 'جاري تجهيز سيناريو المحاكاة الفعلية والصوت الأكاديمي (1080p HD)...',
+      : 'جاري تجهيز سيناريو تنفيذ جدولة EDF الفعلية والصوت الأكاديمي (1080p HD)...',
   });
 
   const outFilename = `EDF_Lab_YouTube_1080p_${Date.now()}.mp4`;
