@@ -539,8 +539,8 @@ async function callIntentaSingle(text: string, max429Retries = 1): Promise<Inten
     }
 
     const pollUrl = `${INTENTA_JOBS_URL}/${encodeURIComponent(job.job_id)}`;
-    for (let pollAttempt = 0; pollAttempt < 18; pollAttempt++) {
-      await sleep(550);
+    for (let pollAttempt = 0; pollAttempt < 30; pollAttempt++) {
+      await sleep(700);
       const pollRes = await fetch(pollUrl, {
         headers: {
           Origin: 'https://intenta.ai',

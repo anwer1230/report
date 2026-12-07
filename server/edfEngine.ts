@@ -519,7 +519,7 @@ function getStrategyLabel(strategy: SolutionStrategy): { en: string; ar: string;
         en: 'Deadline Relaxation on 3 CPUs',
         ar: 'تمديد المواعيد النهائية (Deadline Relaxation) على المعالجات الثلاثة',
         detailEn:
-          'Primary Solution: Keep all 10 jobs and original release/burst times (r, p) unchanged on the 3 identical CPUs, and relax only the infeasible deadlines to their minimal EDF-achievable bounds (j6: 5->8, j3: 10->11, j5: 10->17, j8: 16->18, j2: 20->26, j9: 20->28). Note: Setting each relaxed deadline equal to its EDF completion time leaves zero remaining safety margin (Slack = 0) for those adjusted jobs. Alternatively, increasing CPU capacity (adding a 4th CPU) or compressing job burst times also restores feasibility.',
+          "Option 1 (Deadline Relaxation): Keep all 10 jobs with their original release and burst times (r, p) on the same 3 CPUs, and push out only the tight deadlines to the earliest finish times EDF can hit (j6: 5->8, j3: 10->11, j5: 10->17, j8: 16->18, j2: 20->26, j9: 20->28). Because each relaxed deadline matches its exact finish time, those jobs end up with zero slack left (Slack = 0). Adding a 4th CPU or cutting burst lengths also works if deadlines can't move.",
         detailAr:
           'الحل الأساسي المطبق: الإبقاء على جميع المهام العشر وأوقات وصولها وتنفيذها الأصلية (r, p) دون تغيير على نفس المعالجات الثلاثة، مع تمديد المواعيد النهائية غير القابلة للتحقق إلى الحد الأدنى الممكن تحت EDF. وكبدائل شاملة أخرى، يمكن تحقيق الجدولة أيضاً عبر زيادة عدد المعالجات أو تقليص أزمنة المعالجة أو استبعاد المهام المختنقة.',
       };
@@ -608,7 +608,7 @@ async function generatePdfReport(
 
     // Section 1: Problem Description (Dark Amber #B45309, bg #FEF3C7)
     const sec1Text = rw(
-      `We consider a set of ${result.jobs.length} real-time jobs required to be scheduled on ${result.baseCpus} identical CPUs using Earliest-Deadline First (EDF), where each ready job is assigned to the first available CPU (${result.mode}). Each job is characterized by release date (r), processing time (p), and deadline (d). A schedule is valid if every job begins at or after r and finishes on or before d.`
+      `We take ${result.jobs.length} real-time jobs and run them across ${result.baseCpus} equal-speed CPUs using Earliest-Deadline First (${result.mode}). Whenever a CPU frees up, it grabs the ready job with the earliest deadline. Each task has a release time (r), runtime (p), and hard deadline (d). A valid run starts every job at or after r and finishes it by d.`
     );
     doc.font('DejaVuBold').fontSize(10.5);
     const sec1BodyH = doc.heightOfString(sec1Text, { width: pageW - 22, lineGap: 3 });
@@ -682,26 +682,26 @@ async function generatePdfReport(
         .join('; ');
       proofItems.push({
         label: '• Individual Feasibility Violation: ',
-        body: rw(`${list}. Even on a dedicated CPU, r + p > d.`),
+        body: rw(`${list}. Even if you give it a core all to itself, r + p still passes d.`),
       });
     }
     proofItems.push({
       label: '• Aggregate Processor Capacity Deficit: ',
       body: rw(
-        `Total work Sum(p) = ${result.feasibility.totalWork} units, whereas ${result.baseCpus} CPUs up to max(d) = ${result.feasibility.maxDeadline} provide at most ${result.baseCpus} x ${result.feasibility.maxDeadline} = ${result.feasibility.totalCapacity} CPU-units (deficit = ${result.feasibility.capacityDeficit} units).`
+        `Put together, all jobs ask for Sum(p) = ${result.feasibility.totalWork} units of work. Up to max(d) = ${result.feasibility.maxDeadline}, ${result.baseCpus} CPUs only supply ${result.baseCpus} x ${result.feasibility.maxDeadline} = ${result.feasibility.totalCapacity} CPU-units, so we're short by ${result.feasibility.capacityDeficit} units.`
       ),
     });
     if (result.feasibility.criticalWindow) {
       const cw = result.feasibility.criticalWindow;
       proofItems.push({
         label: `• Interval Overload [0, ${cw.windowEnd}]: `,
-        body: rw(`Jobs (${cw.jobsIncluded.join(', ')}) demand ${cw.demand} units > ${cw.baseCapacity} available CPU-units.`),
+        body: rw(`Inside [0, ${cw.windowEnd}], (${cw.jobsIncluded.join(', ')}) need ${cw.demand} units, more than the ${cw.baseCapacity} CPU-units we have.`),
       });
     }
     proofItems.push({
       label: '• Non-Preemptive Blocking Effect: ',
       body: rw(
-        `At t = 1, all ${result.baseCpus} CPUs become occupied until t >= 6, forcing tight-deadline jobs (such as j6 with r=2, p=2, d=5) to wait past their deadlines.`
+        `By t = 1 all ${result.baseCpus} CPUs are tied up until t >= 6. Tight jobs like j6 (r=2, p=2, d=5) get stuck waiting and miss their deadlines.`
       ),
     });
 
@@ -1062,7 +1062,7 @@ async function generatePdfReport(
     let py = 94;
     py = drawExecCard(
       '• Problem Statement:',
-      `The objective is to schedule ${result.jobs.length} real-time jobs (${firstJobName} through ${lastJobName}) on ${result.baseCpus} identical CPUs using the Earliest-Deadline First (EDF) algorithm under a ${modeDesc} policy, assigning each ready job to the first available CPU.`,
+      `The task is to run ${result.jobs.length} real-time jobs (${firstJobName}..${lastJobName}) across ${result.baseCpus} CPUs with ${modeDesc} EDF. Every time a CPU opens up, it picks the ready job with the earliest deadline.`,
       py
     );
 
@@ -1080,7 +1080,7 @@ async function generatePdfReport(
       const infDetails = result.feasibility.individuallyInfeasible
         .map(
           (x) =>
-            `Job ${x.name} (r = ${x.r}, p = ${x.p}, d = ${x.d}) is individually infeasible because its available execution window is only ${x.window} time units (${x.d} - ${x.r} = ${x.window}), whereas its required processing time is ${x.p} units (${x.r} + ${x.p} = ${x.r + x.p} > ${x.d}).`
+            `Job ${x.name} (r = ${x.r}, p = ${x.p}, d = ${x.d}) can't even finish alone: its window between r and d is just ${x.window} units (${x.d} - ${x.r} = ${x.window}) for ${x.p} units of work (${x.r} + ${x.p} = ${x.r + x.p} > ${x.d}).`
         )
         .join(' ');
       rootSubItems.push({ label: '– Individual Feasibility Violation: ', text: rw(infDetails) });
@@ -1088,20 +1088,20 @@ async function generatePdfReport(
     rootSubItems.push({
       label: '– Aggregate Capacity Deficit: ',
       text: rw(
-        `The total processing workload across all ${result.jobs.length} jobs equals ${result.feasibility.totalWork} units, exceeding the maximum capacity of ${result.baseCpus} CPUs over the interval [0, ${result.feasibility.maxDeadline}], which is ${result.baseCpus} × ${result.feasibility.maxDeadline} = ${result.feasibility.totalCapacity} CPU-units (a deficit of ${result.feasibility.capacityDeficit} units).`
+        `Altogether, all ${result.jobs.length} jobs need ${result.feasibility.totalWork} time units. Over [0, ${result.feasibility.maxDeadline}], ${result.baseCpus} CPUs only give ${result.baseCpus} × ${result.feasibility.maxDeadline} = ${result.feasibility.totalCapacity} CPU-units, putting total demand ${result.feasibility.capacityDeficit} units over capacity.`
       ),
     });
     rootSubItems.push({
       label: '– Non-Preemptive Blocking Effect: ',
       text: rw(
         isDefaultBlockingScenario
-          ? 'At t = 0, jobs j1 and j10 occupy CPU 1 and CPU 2 respectively, while CPU 3 remains idle. At t = 1, jobs j7 and j4 arrive and immediately occupy CPU 2 and CPU 3, bringing all three CPUs to full occupancy. Because the policy is non-preemptive, no running job can be interrupted. The first CPU to become free is CPU 2 at t = 6 (after j7 finishes). Consequently, job j6 (r = 2, p = 2, d = 5), which has been waiting since t = 2, can only start at t = 6 and finishes at t = 8 — 3 time units after its deadline (d = 5). The other CPUs free up even later (CPU 3 at t = 8, CPU 1 at t = 10), confirming that j6 had no chance to meet its deadline under the non-preemptive EDF policy.'
-          : `Under ${modeDesc} EDF on ${result.baseCpus} CPUs, early-arriving jobs occupy all available processors across critical release intervals, forcing tight-deadline jobs such as ${missedNames1[0] || 'blocked tasks'} to wait in the ready queue until a running job completes past their deadlines.`
+          ? "At t = 0, jobs j1 and j10 grab CPU 1 and CPU 2 while CPU 3 stays open. At t = 1, j7 and j4 show up and take CPU 2 and CPU 3, filling all three cores. Since jobs can't be preempted, nothing gets kicked off early. CPU 2 opens up first at t = 6 when j7 wraps up. So j6 (r = 2, p = 2, d = 5), which has been waiting in line since t = 2, starts at t = 6 and finishes at t = 8. That makes it 3 time units late for its deadline of d = 5. The other cores clear even later—CPU 3 at t = 8 and CPU 1 at t = 10—so j6 has no way to finish on time."
+          : `Under ${modeDesc} EDF on ${result.baseCpus} CPUs, early arrivals keep every core busy across peak windows, so tight jobs like ${missedNames1[0] || 'blocked tasks'} get stuck waiting past their deadlines.`
       ),
     });
 
     const blockingNote = isDefaultBlockingScenario
-      ? rw('Since j6 becomes ready at t = 2 and the earliest free CPU is only available at t = 6, j6 starts at t = 6 and finishes at t = 8 > d = 5 -> deadline missed.')
+      ? rw('Since j6 arrives at t = 2 and the earliest open core comes at t = 6, it runs [6-8] and misses d = 5.')
       : '';
 
     const rootTitle = `• Root Causes of Initial Scheduling Failure on ${result.baseCpus} CPUs:`;
@@ -1187,7 +1187,7 @@ async function generatePdfReport(
         : '';
     py = drawExecCard(
       '• Attempt 1 Outcome (Before Solution):',
-      `The initial ${modeDesc} EDF schedule completed with a total Makespan = ${result.attempt1.makespan} units${j8Summary}${j9Summary}, resulting in ${missedNames1.length} missed deadlines (${missedNames1.join(', ') || 'none'}) and ${metNames1.length} met deadlines (${metNames1.join(', ') || 'none'}).`,
+      `Running the original input with ${modeDesc} EDF wraps up with Makespan = ${result.attempt1.makespan} units${j8Summary}${j9Summary}. Out of ${result.jobs.length} jobs, ${missedNames1.length} missed their deadlines (${missedNames1.join(', ') || 'none'}) and ${metNames1.length} made it on time (${metNames1.join(', ') || 'none'}).`,
       py
     );
 
@@ -1201,7 +1201,7 @@ async function generatePdfReport(
         .filter((v): v is string => v !== null)
         .join(', ');
       solParagraph =
-        `Option 1 (Deadline Relaxation): All ${result.jobs.length} jobs and their original release times (r) and burst times (p) are preserved on the same ${result.solCpus} identical CPUs, while infeasible deadlines (d) are relaxed to their minimal EDF-achievable bounds (${relaxedList || 'no changes required'}). Note that setting d equal to completion time leaves Slack = 0 for those jobs. Option 2 (Burst-Time Optimization — Strict Deadlines Preserved): Keeping all original (r, d) unchanged on 3 CPUs and optimizing bottleneck burst times (j1: 10->3, j2: 15->10, j4: 7->5, j5: 9->4, j8: 8->6, j9: 11->10) lowers total workload from 71 to 49 units and achieves 10/10 met deadlines with Makespan = 20.`;
+        `Option 1 (Deadline Relaxation): Keep all ${result.jobs.length} jobs, arrival times (r), and burst times (p) as they are on the ${result.solCpus} CPUs, and push out only the deadlines that fail to their tightest EDF finish times (${relaxedList || 'none needed'}). Those updated jobs finish right at their deadlines (Slack = 0). Option 2 (Burst-Time Optimization — Strict Deadlines Kept): If every original (r, d) pair stays locked on 3 CPUs, cutting the heavier bursts (j1: 10->3, j2: 15->10, j4: 7->5, j5: 9->4, j8: 8->6, j9: 11->10) drops total work from 71 to 49 units and clears all 10 deadlines in Makespan = 20.`;
     }
     py = drawExecCard(
       `• Proposed Solution and Implementation (${stratMeta.en}):`,
@@ -1212,7 +1212,7 @@ async function generatePdfReport(
     const feasibilityPct = result.solution.missed.length === 0 ? '100%' : 'partial';
     drawExecCard(
       '• Final Verification & Deliverable:',
-      `Re-running EDF with the modified schedule executes all ${result.solutionJobs.length} scheduled jobs cleanly across the ${result.solCpus} CPUs with Makespan = ${result.solution.makespan} units and ${result.solution.missed.length} deadline violations (${feasibilityPct} feasibility), as verified by the comparison table and the corresponding Gantt charts.`,
+      `With the updated schedule running on ${result.solCpus} CPUs, EDF completes all ${result.solutionJobs.length} jobs inside Makespan = ${result.solution.makespan} units with ${result.solution.missed.length} missed deadlines (${feasibilityPct} on-time rate), backed up by the comparison tables and Gantt charts.`,
       py
     );
 

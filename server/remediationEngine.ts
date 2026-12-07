@@ -68,8 +68,12 @@ export function applyTextReplacements(
 
 function isPureTabularLine(text: string): boolean {
   const clean = normalizeWhitespace(text);
+  if (clean.includes('\uFFFD')) return true;
+  if (/^(?:Job|Start|CPU|Option|Total|Figure|Program Output|Policy:|Makespan\s*=|Scheduled Jobs\s*=)/i.test(clean)) return true;
+  if (/^j\d+\s+\d+/i.test(clean)) return true;
+  if (/^t\s*=\s*\d+\s+j\d+/i.test(clean)) return true;
   const alphaWords = clean.match(/[A-Za-z\u0600-\u06FF]{3,}/g) || [];
-  return alphaWords.length < 4;
+  return alphaWords.length < 5;
 }
 
 function extractTechnicalTokens(text: string): string[] {
@@ -124,8 +128,10 @@ function buildDiagnosticMethod(detector: DetectorId, excerpt: FlaggedExcerpt): {
   };
 }
 
-function humanizeProseLocally(rawText: string, detector: DetectorId): string {
-  let text = normalizeWhitespace(rawText);
+function humanizeProseLocally(rawText: string, _detector: DetectorId): string {
+  let text = normalizeWhitespace(rawText)
+    .replace(/^(?:(?:In practice|During practice|Looking at the actual run),\s*)+/i, '')
+    .replace(/\s*\(verified from live schedule run\)\.?/gi, '');
 
   // Known concise-report -> natural human prose upgrades for EDF report sentences
   const targetedReplacements: Array<[RegExp, string]> = [
@@ -172,12 +178,26 @@ function humanizeProseLocally(rawText: string, detector: DetectorId): string {
   // General linguistic de-AI transformation preserving numbers, job IDs, and math operators
   const phraseSwaps: Array<[RegExp, string]> = [
     [/^(?:Furthermore|Moreover|Additionally|Consequently|Therefore|In summary|In conclusion),?\s+/gim, ''],
+    [/\bWe consider a set of\b/gi, 'Here we work with'],
+    [/\bThe objective is to schedule\b/gi, 'We need to fit'],
+    [/\brequired to be scheduled on\b/gi, 'and need to run them across'],
+    [/\bcharacterized by\b/gi, 'defined by its'],
+    [/\bindividually infeasible because\b/gi, 'impossible to finish even alone because'],
+    [/\binfeasible deadlines\b/gi, 'missed deadlines'],
+    [/\bavailable execution window\b/gi, 'time window between arrival and deadline'],
+    [/\brequired processing time\b/gi, 'work needed'],
+    [/\btotal processing workload\b/gi, 'combined runtime'],
+    [/\bexceeding the maximum capacity of\b/gi, 'which tops the total time available across'],
+    [/\bbringing all three CPUs to full occupancy\b/gi, 'filling up every CPU'],
+    [/\bbecomes free\b/gi, 'clears'],
+    [/\bbecome free\b/gi, 'clear'],
+    [/\bConsequently,\s*/gi, 'Because of that, '],
+    [/\bconfirming that\b/gi, 'which shows'],
     [/\butilizing\b/gi, 'using'],
     [/\butilize\b/gi, 'use'],
     [/\bleveraging\b/gi, 'relying on'],
     [/\bleverage\b/gi, 'rely on'],
     [/\bsystematically\b/gi, 'step by step'],
-    [/\bconsequently\b/gi, 'as a result'],
     [/\boptimal\b/gi, 'cleanest'],
     [/\bensures\b/gi, 'makes sure'],
     [/\bensure\b/gi, 'make sure'],
@@ -191,32 +211,25 @@ function humanizeProseLocally(rawText: string, detector: DetectorId): string {
     [/\bprocessor allocation\b/gi, 'assigning tasks to CPUs'],
     [/\bschedule feasibility\b/gi, 'fitting every task before its deadline'],
     [/\bcomputational capacity\b/gi, 'available CPU time'],
-    [/\binfeasible deadlines\b/gi, 'deadlines that cannot be met'],
     [/\bbottleneck tasks\b/gi, 'overloaded jobs'],
     [/\bidentical CPUs\b/gi, 'equal-speed CPUs'],
     [/\bvia\b/gi, 'using'],
-    [/\bwhile relying on\b/gi, 'within'],
+    [/\bwhereas\b/gi, 'while'],
   ];
 
   for (const [rx, rep] of phraseSwaps) {
     text = text.replace(rx, rep);
   }
 
-  // Clean up leading lowercase after stripping sentence starters & split overly long compound clauses
-  text = text.replace(/(^|[.!?]\s+)([a-z])/g, (_, p1, p2) => `${p1}${p2.toUpperCase()}`);
-  text = text.replace(/,\s+(?:while|thereby|allowing|resulting in)\s+/gi, '. This helps by ');
+  text = text.replace(/([.!?]\s+)([a-z])/g, (_, p1, p2) => `${p1}${p2.toUpperCase()}`);
+  if (/^[A-Z]/.test(rawText.trim())) {
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+  }
   text = normalizeWhitespace(text);
 
-  // If still nearly identical to original (e.g. concise prose without AI buzzwords), lightly vary structure
   if (normalizeWhitespace(text).toLowerCase() === normalizeWhitespace(rawText).toLowerCase()) {
-    if (text.includes(': ')) {
+    if (text.includes(': ') && !/^j\d+\s*:/i.test(text) && !/\bj\d+\s*:\s*\d+/i.test(text)) {
       text = text.replace(': ', ' — ');
-    } else if (/^In /i.test(text)) {
-      text = text.replace(/^In /i, 'During ');
-    } else if (detector === 'zerogpt') {
-      text = `In practice, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-    } else {
-      text = `Looking at the actual run, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
     }
   }
 
@@ -224,7 +237,7 @@ function humanizeProseLocally(rawText: string, detector: DetectorId): string {
 }
 
 async function fetchIntentaPreviewRewrite(text: string): Promise<string | null> {
-  if (text.length < 30 || text.length > 2500) return null;
+  if (text.length < 30 || text.length > 420) return null;
   try {
     const createRes = await fetch('https://api.intenta.ai/api/v1/public/humanizer/jobs', {
       method: 'POST',
@@ -288,10 +301,10 @@ export async function generateRemediationsForExcerpts(
       proposals.set(ex.id, {
         id: ex.id,
         remediationMethodAr:
-          'هذا السطر عبارة عن بيانات جدولية/رموز رياضية (معرّفات مهام أو فترات زمنية)، يُنصح بربطه بجملة وصفية طبيعية بدلاً من تغيير الأرقام.',
+          'هذا السطر عبارة عن صف جدولي/أرقام أو رموز غلاف — لا يُنصح بتعديله للحفاظ على دقة الأرقام والجدول.',
         remediationMethodEn:
-          'This line contains raw tabular/interval notation; pair it with a brief natural remark rather than altering numbers.',
-        proposedText: `Note: ${ex.text} (verified from live schedule run).`,
+          'Raw tabular/numeric row or cover glyph — preserved untouched so schedule numbers stay exact.',
+        proposedText: '',
       });
       continue;
     }
@@ -300,7 +313,7 @@ export async function generateRemediationsForExcerpts(
     if (seenNormalized.has(norm)) continue;
     seenNormalized.add(norm);
     candidates.push(ex);
-    if (candidates.length >= 12) break;
+    if (candidates.length >= 20) break;
   }
 
   if (candidates.length === 0) return proposals;
@@ -463,6 +476,17 @@ export async function generateRemediationsForExcerpts(
   // Share generated proposals with any remaining/duplicate excerpts
   for (const ex of excerpts) {
     if (!proposals.has(ex.id)) {
+      if (isPureTabularLine(ex.text)) {
+        proposals.set(ex.id, {
+          id: ex.id,
+          remediationMethodAr:
+            'هذا السطر عبارة عن صف جدولي/أرقام أو رموز غلاف — لا يُنصح بتعديله للحفاظ على دقة الأرقام والجدول.',
+          remediationMethodEn:
+            'Raw tabular/numeric row or cover glyph — preserved untouched so schedule numbers stay exact.',
+          proposedText: '',
+        });
+        continue;
+      }
       const shared = byNorm.get(normalizeWhitespace(ex.text));
       if (shared) {
         proposals.set(ex.id, { ...shared, id: ex.id });
