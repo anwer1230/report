@@ -1336,16 +1336,12 @@ async function renderEdfLabVideoCore(opts: {
       '30',
       '-keyint_min',
       '30',
-      '-b:v',
-      '1950k',
-      '-minrate',
-      '1950k',
+      '-crf',
+      '21',
       '-maxrate',
-      '1950k',
+      '3500k',
       '-bufsize',
-      '3900k',
-      '-x264-params',
-      'nal-hrd=cbr:force-cfr=1',
+      '7000k',
       '-threads',
       '0',
       '-pix_fmt',
@@ -2036,7 +2032,7 @@ let _readyYoutubeVideoPromise: Promise<Record<string, unknown>> | null = null;
 
 function computeRunSignature(run: RunResult): string {
   const payload = {
-    v: 'yt-hd-1950k-v3-real-chrome',
+    v: 'yt-hd-crf21-v4-real-chrome',
     baseCpus: run.baseCpus,
     mode: run.mode,
     strategy: run.strategy,
@@ -2076,7 +2072,7 @@ export async function generateReadyYoutubeEdfVideo(params: {
     return _readyYoutubeVideoPromise;
   }
 
-  if (!params.forceRebuild && fs.existsSync(outPath) && fs.statSync(outPath).size > 20_000_000) {
+  if (!params.forceRebuild && fs.existsSync(outPath) && fs.statSync(outPath).size > 500_000) {
     let sigMatches = true;
     try {
       if (fs.existsSync(metaPath)) {

@@ -674,13 +674,13 @@ export default function App() {
           type="button"
           onClick={openVideoWindow}
           className="group flex flex-col items-center gap-1 p-2 rounded-xl hover:bg-white/15 active:bg-white/25 transition text-center focus:outline-none focus:ring-2 focus:ring-rose-400 cursor-pointer"
-          title={isAr ? 'فتح أداة تحويل HTML إلى فيديو (MP4)' : 'Open HTML to Video (MP4) Converter'}
+          title={isAr ? 'فتح فيديو تنفيذ مشروع EDF (1080p HD MP4)' : 'Open EDF Project Execution Video (1080p HD MP4)'}
         >
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500 via-red-600 to-amber-600 shadow-lg flex items-center justify-center border border-white/30 group-hover:scale-105 transition">
             <Film className="w-6 h-6 text-white" />
           </div>
           <span className="text-[11px] font-medium text-white/95 drop-shadow leading-tight">
-            {isAr ? 'تحويل HTML إلى فيديو' : 'HTML to Video'}
+            {isAr ? 'فيديو المشروع (HD)' : 'Project Video (HD)'}
           </span>
         </button>
       </aside>
@@ -2134,7 +2134,7 @@ export default function App() {
           </div>
         )}
 
-        {/* نافذة برنامج تحويل HTML إلى فيديو (MP4) المنفصلة */}
+        {/* نافذة فيديو تنفيذ مشروع EDF الفعلي (1080p HD MP4) */}
         {videoWindowOpen && !videoWindowMinimized && (
           <div
             className={`fixed inset-x-2 top-2 bottom-12 md:right-[118px] flex items-center justify-center pointer-events-none ${
@@ -2144,7 +2144,7 @@ export default function App() {
             <section
               id="videoStudioWindow"
               onMouseDown={() => setActiveDesktopWindow('video')}
-              aria-label={isAr ? 'نافذة تحويل HTML إلى فيديو (MP4)' : 'HTML to Video (MP4) Window'}
+              aria-label={isAr ? 'نافذة فيديو تنفيذ مشروع EDF (1080p HD)' : 'EDF Execution Video (1080p HD) Window'}
               className={`pointer-events-auto window-shadow bg-slate-100 flex flex-col transition-all duration-150 overflow-hidden ${
                 videoWindowMaximized
                   ? 'w-full h-full rounded-none'
@@ -2166,11 +2166,11 @@ export default function App() {
                   </div>
                   <div className="flex items-center gap-2 truncate">
                     <span className="font-bold text-xs sm:text-sm tracking-wide truncate">
-                      {isAr ? 'تحويل HTML إلى فيديو (MP4)' : 'HTML to Video (MP4)'}
+                      {isAr ? 'فيديو تنفيذ مشروع EDF الفعلي (MP4)' : 'EDF Project Execution Video (MP4)'}
                     </span>
                     <span className="hidden sm:inline-block text-sky-200/80 text-xs">—</span>
                     <span className="hidden sm:inline-block text-xs text-sky-100 truncate">
-                      FFmpeg + Neural Voice Studio
+                      1920×1080 Full HD · Real EDF Output
                     </span>
                   </div>
                 </div>
@@ -2240,8 +2240,8 @@ export default function App() {
                   }
                 }}
                 src="/html_to_video.html"
-                allow="microphone; autoplay"
-                title={isAr ? 'استوديو تحويل HTML إلى فيديو (MP4)' : 'HTML to Video (MP4) Studio'}
+                allow="autoplay"
+                title={isAr ? 'فيديو تنفيذ مشروع EDF الفعلي (MP4)' : 'EDF Project Execution Video (MP4)'}
                 className="w-full flex-1 border-0 bg-[#f1f5f9]"
               />
             </section>
@@ -2287,7 +2287,7 @@ export default function App() {
           >
             <span className={`w-2 h-2 rounded-full ${videoWindowOpen ? 'bg-rose-400' : 'bg-slate-400'}`} />
             <Film className="w-3.5 h-3.5 text-rose-300" />
-            <span>{isAr ? 'تحويل HTML إلى فيديو (MP4)' : 'HTML to Video (MP4)'}</span>
+            <span>{isAr ? 'فيديو تنفيذ المشروع (MP4)' : 'Project Video (MP4)'}</span>
           </button>
         </div>
 
