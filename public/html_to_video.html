@@ -30,6 +30,159 @@
       max-height: none !important;
       overflow: visible !important;
     }
+    .edf-vplayer {
+      position: relative;
+      width: 100%;
+      background: #0d1117;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #495057;
+      user-select: none;
+    }
+    .edf-vplayer video {
+      display: block;
+      width: 100%;
+      max-height: 340px;
+      background: #0d1117;
+      cursor: pointer;
+    }
+    .edf-vplayer:fullscreen video {
+      max-height: 100vh;
+      height: 100vh;
+      object-fit: contain;
+    }
+    .edf-vp-center-btn {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0d1117;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      z-index: 4;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+    .edf-vp-center-btn:hover {
+      transform: translate(-50%, -50%) scale(1.06);
+    }
+    .edf-vplayer.is-playing:not(:hover):not(.menu-open) .edf-vp-center-btn {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .edf-vp-controls {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 26px 12px 10px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.45) 55%, rgba(0, 0, 0, 0) 100%);
+      color: #ffffff;
+      z-index: 5;
+      transition: opacity 0.2s ease;
+    }
+    .edf-vplayer.is-playing:not(:hover):not(.menu-open) .edf-vp-controls {
+      opacity: 0;
+      pointer-events: none;
+    }
+    @media (hover: none) {
+      .edf-vplayer.is-playing .edf-vp-controls {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+      }
+    }
+    .edf-vp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .edf-vp-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 0.3px;
+    }
+    .edf-vp-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .edf-vp-icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .edf-vp-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .edf-vp-seek {
+      width: 100%;
+      height: 6px;
+      accent-color: #ffffff;
+      cursor: pointer;
+      margin: 0;
+    }
+    .edf-vp-menu {
+      position: absolute;
+      right: 12px;
+      bottom: 58px;
+      min-width: 235px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      z-index: 10;
+      backdrop-filter: blur(8px);
+    }
+    .edf-vp-menu-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      text-align: right;
+      cursor: pointer;
+    }
+    .edf-vp-menu-item:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+    .edf-vp-menu-item.is-dl {
+      color: #4ade80;
+    }
+    .edf-vp-menu-item.is-dl:hover {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+    }
   </style>
 </head>
 <body>
@@ -116,12 +269,12 @@
                       <button type="button" class="btn btn-outline-info btn-sm fw-bold px-3" onclick="studioPreviewReadyVideo()">
                         <i class="fas fa-play-circle me-1"></i>معاينة وتشغيل الفيديو
                       </button>
-                      <button type="button" id="studioVideoReadyBlobBtn" class="btn btn-success btn-sm fw-bold px-3" onclick="studioDownloadReadyVideo()">
+                      <a id="studioVideoReadyBlobBtn" href="#download-mp4" download="edf_live_youtube_hd_120s.mp4" type="video/mp4" onclick="return studioOnReadyDownloadClick(event, this);" class="btn btn-success btn-sm fw-bold px-3">
                         <i class="fas fa-download me-1"></i>تحميل الفيديو (MP4)
-                      </button>
-                      <button type="button" id="studioVideoReadyDownloadBtn" onclick="studioDownloadReadyVideo()" class="btn btn-outline-light btn-sm fw-bold px-2" title="تحميل ملف الفيديو الفعلي (MP4)">
+                      </a>
+                      <a id="studioVideoReadyDownloadBtn" href="#download-mp4" download="edf_live_youtube_hd_120s.mp4" type="video/mp4" onclick="return studioOnReadyDownloadClick(event, this);" class="btn btn-outline-light btn-sm fw-bold px-2" title="تحميل ملف الفيديو الفعلي (MP4)">
                         <i class="fas fa-file-video"></i>
-                      </button>
+                      </a>
                     </div>
                   </div>
                   <div id="studioSavedVideosWrap" class="d-none mb-2">
@@ -130,7 +283,50 @@
                       <select id="studioSavedVideosSelect" class="form-select form-select-sm bg-dark text-white border-secondary" style="max-width:420px;" onchange="studioSelectSavedVideo(this.value)"></select>
                     </div>
                   </div>
-                  <video id="studioVideoReadyPlayer" controls controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" playsinline preload="metadata" class="w-100 rounded border border-secondary" style="max-height:340px;background:#0d1117;"></video>
+                  <div id="studioReadyPlayerShell" class="edf-vplayer">
+                    <video id="studioVideoReadyPlayer" playsinline preload="metadata" oncontextmenu="return false;"></video>
+                    <button type="button" id="studioPlayerCenterPlayBtn" class="edf-vp-center-btn" aria-label="تشغيل أو إيقاف مؤقت">
+                      <i class="fas fa-play"></i>
+                    </button>
+                    <div id="studioPlayerDotsMenu" class="edf-vp-menu d-none" dir="rtl">
+                      <a id="studioPlayerMenuDownloadLink" href="#download-mp4" download="edf_live_youtube_hd_120s.mp4" type="video/mp4" onclick="return studioOnPlayerMenuDownloadClick(event, this);" class="edf-vp-menu-item is-dl">
+                        <span><i class="fas fa-download me-2"></i>تحميل الفيديو (MP4)</span>
+                        <span id="studioPlayerMenuDlBadge" class="badge bg-success-subtle text-success-emphasis">MP4</span>
+                      </a>
+                      <button type="button" id="studioPlayerMenuShareBtn" class="edf-vp-menu-item d-none" onclick="studioShareFromPlayerMenu()">
+                        <span><i class="fas fa-share-square me-2 text-warning"></i>حفظ / مشاركة للهاتف</span>
+                      </button>
+                      <button type="button" id="studioPlayerMenuSpeedBtn" class="edf-vp-menu-item" onclick="studioCyclePlayerSpeed()">
+                        <span><i class="fas fa-gauge-high me-2 text-info"></i>سرعة التشغيل</span>
+                        <span id="studioPlayerSpeedLabel" class="small text-info">1x</span>
+                      </button>
+                      <button type="button" class="edf-vp-menu-item" onclick="studioToggleReadyFullscreen()">
+                        <span><i class="fas fa-expand me-2"></i>ملء الشاشة</span>
+                      </button>
+                    </div>
+                    <div class="edf-vp-controls" dir="ltr">
+                      <div class="edf-vp-row">
+                        <div class="d-flex align-items-center gap-2">
+                          <button type="button" id="studioPlayerPlayMiniBtn" class="edf-vp-icon-btn" title="Play / Pause" aria-label="Play or Pause">
+                            <i class="fas fa-play"></i>
+                          </button>
+                          <span id="studioPlayerTimeLabel" class="edf-vp-time">0:00 / 2:00</span>
+                        </div>
+                        <div class="edf-vp-actions">
+                          <button type="button" id="studioPlayerMuteBtn" class="edf-vp-icon-btn" title="Mute / Unmute" aria-label="Mute or Unmute">
+                            <i class="fas fa-volume-high"></i>
+                          </button>
+                          <button type="button" id="studioPlayerFullscreenBtn" class="edf-vp-icon-btn" title="Fullscreen" aria-label="Fullscreen" onclick="studioToggleReadyFullscreen()">
+                            <i class="fas fa-expand"></i>
+                          </button>
+                          <button type="button" id="studioPlayerDotsBtn" class="edf-vp-icon-btn" title="المزيد (تحميل الفيديو)" aria-label="More options and Download" onclick="studioTogglePlayerDotsMenu(event)">
+                            <i class="fas fa-ellipsis-vertical"></i>
+                          </button>
+                        </div>
+                      </div>
+                      <input type="range" id="studioPlayerSeekBar" class="edf-vp-seek" min="0" max="1000" value="0" step="1" aria-label="Video progress" />
+                    </div>
+                  </div>
                   <div id="studioVideoReadyStatus" class="small text-info mt-1">⏳ جاري التحقق من الفيديو الجاهز...</div>
                   <div id="studioVerifiedSaveBar" class="d-none mt-2 p-2 rounded border border-success bg-success bg-opacity-25">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -626,7 +822,25 @@
           if (isGif) {
             videoBox.innerHTML = `<img src="${_pptxEsc(d.preview_url)}" alt="معاينة GIF" class="img-fluid rounded shadow-sm" style="max-height:320px;">`;
           } else {
-            videoBox.innerHTML = `<video controls controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" playsinline class="w-100 rounded shadow-sm" style="max-height:340px;background:#000;" src="${_pptxEsc(d.preview_url)}"></video>`;
+            videoBox.innerHTML = `
+              <div id="pptxResultPlayerShell" class="edf-vplayer">
+                <video id="pptxResultVideoPlayer" playsinline preload="metadata" oncontextmenu="return false;" src="${_pptxEsc(d.preview_url)}"></video>
+                <div class="edf-vp-controls" dir="ltr">
+                  <div class="edf-vp-row">
+                    <button type="button" class="edf-vp-icon-btn" onclick="const v=document.getElementById('pptxResultVideoPlayer'); if(v) v.paused?v.play():v.pause();" aria-label="Play or Pause">
+                      <i class="fas fa-play"></i>
+                    </button>
+                    <div class="edf-vp-actions">
+                      <a href="#download-mp4" onclick="event.preventDefault(); pptxDownloadCurrentFile();" class="edf-vp-icon-btn text-success" title="تحميل الفيديو (MP4)" aria-label="Download Video">
+                        <i class="fas fa-download"></i>
+                      </a>
+                      <button type="button" class="edf-vp-icon-btn" onclick="const s=document.getElementById('pptxResultPlayerShell'); if(s && s.requestFullscreen) s.requestFullscreen();" aria-label="Fullscreen">
+                        <i class="fas fa-expand"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>`;
           }
         } else {
           videoBox.style.display = 'none';
@@ -689,17 +903,58 @@
       return true;
     }
 
+    const _studioPreloadPromises = {};
+
+    function _studioSyncDownloadAnchors(blobUrl, filename, mime, blobSize, fileObj) {
+      const anchors = [
+        document.getElementById('studioVideoReadyBlobBtn'),
+        document.getElementById('studioVideoReadyDownloadBtn'),
+        document.getElementById('studioPlayerMenuDownloadLink'),
+        document.getElementById('studioVerifiedBlobSaveLink'),
+      ];
+      for (const el of anchors) {
+        if (!el) continue;
+        el.href = blobUrl;
+        el.setAttribute('download', filename);
+        el.setAttribute('type', mime);
+      }
+      const dlBadge = document.getElementById('studioPlayerMenuDlBadge');
+      if (dlBadge) {
+        dlBadge.textContent = blobSize ? `${(blobSize / 1048576).toFixed(1)} MB` : 'MP4';
+      }
+      const pShareBtn = document.getElementById('studioPlayerMenuShareBtn');
+      if (pShareBtn) {
+        let canShareFiles = false;
+        try {
+          canShareFiles = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
+        } catch(_) { canShareFiles = false; }
+        pShareBtn.classList.toggle('d-none', !canShareFiles);
+      }
+    }
+
+    function _studioResetDownloadAnchors(filename, mime) {
+      const anchors = [
+        document.getElementById('studioVideoReadyBlobBtn'),
+        document.getElementById('studioVideoReadyDownloadBtn'),
+        document.getElementById('studioPlayerMenuDownloadLink'),
+        document.getElementById('studioVerifiedBlobSaveLink'),
+      ];
+      for (const el of anchors) {
+        if (!el) continue;
+        el.href = '#download-mp4';
+        el.setAttribute('download', filename);
+        el.setAttribute('type', mime);
+      }
+      const dlBadge = document.getElementById('studioPlayerMenuDlBadge');
+      if (dlBadge) dlBadge.textContent = 'MP4';
+    }
+
     function _studioRevealVerifiedSaveBar(blobUrl, filename, mime, blobSize, fileObj) {
       const bar = document.getElementById('studioVerifiedSaveBar');
-      const link = document.getElementById('studioVerifiedBlobSaveLink');
       const info = document.getElementById('studioVerifiedSaveInfo');
       const shareBtn = document.getElementById('studioVerifiedShareBtn');
       _studioLastVerifiedFile = fileObj || null;
-      if (link) {
-        link.href = blobUrl;
-        link.setAttribute('download', filename);
-        link.setAttribute('type', mime);
-      }
+      _studioSyncDownloadAnchors(blobUrl, filename, mime, blobSize, fileObj);
       if (info) {
         const mbTxt = (blobSize / 1048576).toFixed(1);
         info.textContent = `✅ جاهز كملف فيديو فعلي: ${filename} (${mbTxt} MB · ${mime})`;
@@ -727,114 +982,148 @@
       } catch(_) {}
     }
 
+    function studioShareFromPlayerMenu() {
+      studioTogglePlayerDotsMenu(null, false);
+      studioShareVerifiedVideoFile();
+    }
+
+    function studioOnReadyDownloadClick(ev, anchorEl) {
+      const href = anchorEl ? (anchorEl.getAttribute('href') || '') : '';
+      if (href.startsWith('blob:')) {
+        const fname = anchorEl.getAttribute('download') || _studioReadyVideoFilename || 'edf_live_youtube_hd_120s.mp4';
+        pptxShowToast(`📥 بدأ تنزيل ملف الفيديو الحقيقي (${fname})`, true);
+        return true; // Let the browser handle synchronous <a download href="blob:..."> natively!
+      }
+      if (ev) ev.preventDefault();
+      studioDownloadReadyVideo(anchorEl);
+      return false;
+    }
+
+    function studioOnPlayerMenuDownloadClick(ev, anchorEl) {
+      studioTogglePlayerDotsMenu(null, false);
+      return studioOnReadyDownloadClick(ev, anchorEl);
+    }
+
     function studioOnVerifiedBlobLinkClick(ev) {
       const link = ev && ev.currentTarget ? ev.currentTarget : document.getElementById('studioVerifiedBlobSaveLink');
       const href = link ? (link.getAttribute('href') || '') : '';
       if (!href.startsWith('blob:')) {
         if (ev) ev.preventDefault();
-        studioDownloadReadyVideo();
+        studioDownloadReadyVideo(link);
         return false;
       }
       return true;
     }
 
     function _studioSaveBlobDirect(blobUrl, filename, mime) {
-      let targetDoc = document;
-      let targetUrl = blobUrl;
-      try {
-        if (window.parent && window.parent !== window && window.parent.document && window.parent.document.body) {
-          targetDoc = window.parent.document;
-        }
-      } catch(_) {
-        targetDoc = document;
-      }
-      const a = targetDoc.createElement('a');
+      const a = document.createElement('a');
       a.style.display = 'none';
-      a.href = targetUrl;
+      a.href = blobUrl;
       a.download = filename;
       a.type = mime;
-      targetDoc.body.appendChild(a);
+      document.body.appendChild(a);
       a.click();
       setTimeout(() => {
-        try { targetDoc.body.removeChild(a); } catch(_) {}
+        try { document.body.removeChild(a); } catch(_) {}
       }, 2500);
     }
 
-    async function _studioFetchAndVerifyMediaDownload(previewUrl, filename, knownSize, btnEl) {
+    async function _studioEnsureVerifiedBlob(previewUrl, filename, knownSize, onProgress) {
       const { name, mime } = _studioInferVideoMimeAndName(filename);
       const baseMediaUrl = (previewUrl || ('/api/studio/media/' + encodeURIComponent(name))).split('?')[0];
       const cacheKey = `${name}:${knownSize || 0}`;
 
       const cached = _studioVerifiedBlobCache[cacheKey];
       if (cached && cached.blobUrl) {
-        _studioRevealVerifiedSaveBar(cached.blobUrl, name, mime, cached.blob.size, cached.fileObj);
-        _studioSaveBlobDirect(cached.blobUrl, name, mime);
-        pptxShowToast(`📥 بدأ حفظ ملف الفيديو (${name}) بصيغة ${mime}`, true);
-        return;
+        return { ...cached, name, mime, cacheKey };
       }
 
-      const origHtml = btnEl ? btnEl.innerHTML : '';
-      try {
+      if (_studioPreloadPromises[cacheKey]) {
+        return _studioPreloadPromises[cacheKey];
+      }
+
+      const promise = (async () => {
         const CHUNK = 4 * 1024 * 1024;
-        const parts = [];
-        let offset = 0;
-        let totalSize = Number(knownSize) || 0;
+        const firstRes = await fetch(baseMediaUrl, {
+          headers: { Range: `bytes=0-${CHUNK - 1}` },
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
 
-        while (true) {
-          const reqEnd = totalSize > 0 ? Math.min(offset + CHUNK - 1, totalSize - 1) : offset + CHUNK - 1;
-          const pct = totalSize > 0 ? Math.min(99, Math.round((offset / totalSize) * 100)) : 0;
-          if (btnEl) {
-            btnEl.disabled = true;
-            btnEl.innerHTML = totalSize > 0
-              ? `<i class="fas fa-spinner fa-spin me-1"></i>جاري سحب الفيديو ${pct}%...`
-              : `<i class="fas fa-spinner fa-spin me-1"></i>جاري جلب الفيديو...`;
-          }
-          _studioSetReadyStatus(
-            totalSize > 0
-              ? `⏳ جاري تجهيز ملف الفيديو الحقيقي (.mp4) للتحميل (${pct}%)...`
-              : '⏳ جاري تجهيز ملف الفيديو الحقيقي (.mp4) للتحميل...'
-          );
-
-          const r = await fetch(baseMediaUrl, {
-            headers: { Range: `bytes=${offset}-${reqEnd}` },
-            credentials: 'include',
-            cache: 'no-store',
-          });
-
-          const ct = (r.headers.get('content-type') || '').toLowerCase();
-          if ((r.redirected && /cookie_check/i.test(r.url)) || ct.includes('text/html')) {
-            throw new Error('استجاب الخادم بصفحة التحقق HTML بدلاً من الفيديو — حدّث الصفحة ثم اضغط تحميل الفيديو (MP4)');
-          }
-          if (!r.ok && r.status !== 206) {
-            throw new Error(`تعذر جلب الفيديو من الخادم (HTTP ${r.status})`);
-          }
-
-          const cr = r.headers.get('content-range') || '';
-          const crMatch = /bytes\s+\d+-\d+\/(\d+)/i.exec(cr);
-          if (crMatch) {
-            totalSize = parseInt(crMatch[1], 10);
-          } else if (!totalSize) {
-            const cl = parseInt(r.headers.get('content-length') || '0', 10);
-            if (cl > 0 && r.status === 200) totalSize = cl;
-          }
-
-          const ab = await r.arrayBuffer();
-          if (ab.byteLength === 0) break;
-
-          if (offset === 0) {
-            const firstBytes = new Uint8Array(ab, 0, Math.min(32, ab.byteLength));
-            if (!_studioHasValidVideoHeader(firstBytes, name)) {
-              throw new Error('البيانات المستلمة ليست ملف فيديو MP4 صالحاً — أعد المحاولة');
-            }
-          }
-
-          parts.push(new Blob([ab], { type: mime }));
-          offset += ab.byteLength;
-          if (totalSize > 0 && offset >= totalSize) break;
-          if (r.status === 200) break;
+        const firstCt = (firstRes.headers.get('content-type') || '').toLowerCase();
+        if ((firstRes.redirected && /cookie_check/i.test(firstRes.url)) || firstCt.includes('text/html')) {
+          throw new Error('استجاب الخادم بصفحة التحقق HTML بدلاً من الفيديو — أعد تحميل الصفحة');
+        }
+        if (!firstRes.ok && firstRes.status !== 206) {
+          throw new Error(`تعذر جلب الفيديو من الخادم (HTTP ${firstRes.status})`);
         }
 
-        const fullBlob = new Blob(parts, { type: mime });
+        let totalSize = Number(knownSize) || 0;
+        const cr = firstRes.headers.get('content-range') || '';
+        const crMatch = /bytes\s+\d+-\d+\/(\d+)/i.exec(cr);
+        if (crMatch) {
+          totalSize = parseInt(crMatch[1], 10);
+        } else if (!totalSize) {
+          const cl = parseInt(firstRes.headers.get('content-length') || '0', 10);
+          if (cl > 0 && firstRes.status === 200) totalSize = cl;
+        }
+
+        const firstBuf = await firstRes.arrayBuffer();
+        if (firstBuf.byteLength === 0) {
+          throw new Error('ملف الفيديو فارغ');
+        }
+        const firstBytes = new Uint8Array(firstBuf, 0, Math.min(32, firstBuf.byteLength));
+        if (!_studioHasValidVideoHeader(firstBytes, name)) {
+          throw new Error('البيانات المستلمة ليست ملف فيديو MP4 صالحاً');
+        }
+
+        const ranges = [];
+        let offset = firstBuf.byteLength;
+        if (firstRes.status === 206 && (totalSize === 0 || offset < totalSize)) {
+          while (totalSize === 0 || offset < totalSize) {
+            const reqEnd = totalSize > 0 ? Math.min(offset + CHUNK - 1, totalSize - 1) : offset + CHUNK - 1;
+            ranges.push({ start: offset, end: reqEnd });
+            offset = reqEnd + 1;
+            if (totalSize === 0) break;
+          }
+        }
+
+        const chunkBuffers = new Array(ranges.length + 1);
+        chunkBuffers[0] = firstBuf;
+        let downloadedBytes = firstBuf.byteLength;
+        if (typeof onProgress === 'function' && totalSize > 0) {
+          onProgress(Math.min(99, Math.round((downloadedBytes / totalSize) * 100)));
+        }
+
+        // Fetch remaining ranges in parallel batches of 3 for fast mobile readiness
+        const CONCURRENCY = 3;
+        for (let i = 0; i < ranges.length; i += CONCURRENCY) {
+          const batch = ranges.slice(i, i + CONCURRENCY);
+          await Promise.all(
+            batch.map(async (rg, bIdx) => {
+              const r = await fetch(baseMediaUrl, {
+                headers: { Range: `bytes=${rg.start}-${rg.end}` },
+                credentials: 'same-origin',
+                cache: 'no-store',
+              });
+              const ct = (r.headers.get('content-type') || '').toLowerCase();
+              if ((r.redirected && /cookie_check/i.test(r.url)) || ct.includes('text/html')) {
+                throw new Error('تعذر إكمال سحب الفيديو — استجابة HTML غير متوقعة');
+              }
+              if (!r.ok && r.status !== 206) {
+                throw new Error(`تعذر جلب الفيديو (HTTP ${r.status})`);
+              }
+              const ab = await r.arrayBuffer();
+              chunkBuffers[i + bIdx + 1] = ab;
+              downloadedBytes += ab.byteLength;
+              if (typeof onProgress === 'function' && totalSize > 0) {
+                onProgress(Math.min(99, Math.round((downloadedBytes / totalSize) * 100)));
+              }
+            })
+          );
+        }
+
+        const fullBlob = new Blob(chunkBuffers.filter(Boolean).map((ab) => new Blob([ab], { type: mime })), { type: mime });
         if (fullBlob.size < 1024) {
           throw new Error('حجم ملف الفيديو المستلم غير مكتمل');
         }
@@ -844,17 +1133,74 @@
           fileObj = new File([fullBlob], name, { type: mime });
         } catch(_) {}
 
-        _studioVerifiedBlobCache[cacheKey] = { blob: fullBlob, blobUrl, fileObj };
-        _studioRevealVerifiedSaveBar(blobUrl, name, mime, fullBlob.size, fileObj);
-        _studioSaveBlobDirect(blobUrl, name, mime);
-        _studioSetReadyStatus(`✅ ملف ${name} جاهز ومحقق بصيغة ${mime}`);
-        pptxShowToast(`📥 تم تجهيز ملف الفيديو الحقيقي (${name}) — إذا لم يبدأ الحفظ التلقائي اضغط زر «حفظ ملف الفيديو (.mp4)» الأخضر أدناه.`, true);
+        const entry = { blob: fullBlob, blobUrl, fileObj, name, mime, cacheKey };
+        _studioVerifiedBlobCache[cacheKey] = entry;
+        if (name === _studioReadyVideoFilename) {
+          _studioRevealVerifiedSaveBar(blobUrl, name, mime, fullBlob.size, fileObj);
+          _studioSetReadyStatus(`✅ ملف ${name} جاهز للتحميل الفوري بصيغة MP4 (${(fullBlob.size / 1048576).toFixed(1)} MB)`);
+        }
+        return entry;
+      })();
+
+      _studioPreloadPromises[cacheKey] = promise;
+      try {
+        return await promise;
+      } finally {
+        delete _studioPreloadPromises[cacheKey];
+      }
+    }
+
+    function _studioPreloadReadyVideoInBackground(previewUrl, filename, knownSize) {
+      const { name, mime } = _studioInferVideoMimeAndName(filename);
+      const cacheKey = `${name}:${knownSize || 0}`;
+      if (_studioVerifiedBlobCache[cacheKey]) {
+        const c = _studioVerifiedBlobCache[cacheKey];
+        _studioRevealVerifiedSaveBar(c.blobUrl, name, mime, c.blob.size, c.fileObj);
+        return;
+      }
+      _studioResetDownloadAnchors(name, mime);
+      _studioSetReadyStatus('⏳ جاري تجهيز ملف MP4 للتحميل الفوري...');
+      _studioEnsureVerifiedBlob(previewUrl, filename, knownSize, (pct) => {
+        if (name === _studioReadyVideoFilename) {
+          _studioSetReadyStatus(`⏳ جاري تجهيز ملف MP4 للتحميل الفوري (${pct}%)...`);
+        }
+      }).catch(() => {});
+    }
+
+    async function _studioFetchAndVerifyMediaDownload(previewUrl, filename, knownSize, btnEl) {
+      const { name, mime } = _studioInferVideoMimeAndName(filename);
+      const cacheKey = `${name}:${knownSize || 0}`;
+      const cached = _studioVerifiedBlobCache[cacheKey];
+      if (cached && cached.blobUrl) {
+        _studioRevealVerifiedSaveBar(cached.blobUrl, name, mime, cached.blob.size, cached.fileObj);
+        _studioSaveBlobDirect(cached.blobUrl, name, mime);
+        pptxShowToast(`📥 بدأ حفظ ملف الفيديو (${name}) بصيغة ${mime}`, true);
+        return;
+      }
+
+      const origHtml = btnEl ? btnEl.innerHTML : '';
+      const isAnchor = btnEl && btnEl.tagName === 'A';
+      try {
+        if (btnEl) {
+          if (!isAnchor) btnEl.disabled = true;
+          btnEl.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i>جاري التجهيز...`;
+        }
+        const entry = await _studioEnsureVerifiedBlob(previewUrl, filename, knownSize, (pct) => {
+          if (btnEl) {
+            btnEl.innerHTML = `<i class="fas fa-spinner fa-spin me-1"></i>${pct}%`;
+          }
+          _studioSetReadyStatus(`⏳ جاري سحب ملف MP4 للتحميل (${pct}%)...`);
+        });
+        _studioRevealVerifiedSaveBar(entry.blobUrl, entry.name, entry.mime, entry.blob.size, entry.fileObj);
+        _studioSaveBlobDirect(entry.blobUrl, entry.name, entry.mime);
+        _studioSetReadyStatus(`✅ ملف ${entry.name} جاهز ومحقق بصيغة ${entry.mime}`);
+        pptxShowToast(`📥 تم تجهيز ملف الفيديو الحقيقي (${entry.name}) — إذا لم يبدأ الحفظ التلقائي اضغط زر «حفظ ملف الفيديو (.mp4)» الأخضر أدناه.`, true);
       } catch (e) {
         _studioSetReadyStatus(e.message || 'تعذر تحميل ملف الفيديو', true);
         pptxShowError(e.message || 'تعذر تحميل ملف الفيديو');
       } finally {
         if (btnEl) {
-          btnEl.disabled = false;
+          if (!isAnchor) btnEl.disabled = false;
           btnEl.innerHTML = origHtml;
         }
       }
@@ -1323,12 +1669,13 @@
         readyDl.setAttribute('title', `تحميل ${_studioReadyVideoFilename} كملف فيديو حقيقي`);
       }
       const saveBar = document.getElementById('studioVerifiedSaveBar');
-      const cached = _studioVerifiedBlobCache[`${_studioReadyVideoFilename}:${_studioReadyVideoFileSize || 0}`];
+      const { name, mime } = _studioInferVideoMimeAndName(_studioReadyVideoFilename);
+      const cached = _studioVerifiedBlobCache[`${name}:${_studioReadyVideoFileSize || 0}`];
       if (cached && cached.blobUrl) {
-        const { name, mime } = _studioInferVideoMimeAndName(_studioReadyVideoFilename);
         _studioRevealVerifiedSaveBar(cached.blobUrl, name, mime, cached.blob.size, cached.fileObj);
-      } else if (saveBar) {
-        saveBar.classList.add('d-none');
+      } else {
+        if (saveBar) saveBar.classList.add('d-none');
+        _studioResetDownloadAnchors(name, mime);
       }
       if (audioRow && audioPlayer) {
         if (d.has_audio && d.audio_url) {
@@ -1346,8 +1693,12 @@
         const hasOpt = Array.from(sel.options).some((o) => o.value === _studioReadyVideoFilename);
         if (hasOpt) sel.value = _studioReadyVideoFilename;
       }
-      _studioSetReadyStatus('');
       if (banner) banner.classList.remove('d-none');
+      if (d.preview_url && /\.(mp4|webm|mov)$/i.test(name)) {
+        _studioPreloadReadyVideoInBackground(d.preview_url, name, _studioReadyVideoFileSize);
+      } else {
+        _studioSetReadyStatus('');
+      }
     }
 
     function studioSelectSavedVideo(filename) {
@@ -1462,12 +1813,12 @@
       }
     }
 
-    function studioDownloadReadyVideo() {
+    function studioDownloadReadyVideo(triggerEl) {
       pptxClearMessages();
       const previewUrl = _studioReadyVideoPreviewUrl || '/api/studio/media/edf_live_youtube_hd_120s.mp4';
       const fname = _studioReadyVideoFilename || 'edf_live_youtube_hd_120s.mp4';
-      const btn = document.getElementById('studioVideoReadyBlobBtn');
-      _studioFetchAndVerifyMediaDownload(previewUrl, fname, _studioReadyVideoFileSize, btn);
+      const btn = triggerEl || document.getElementById('studioVideoReadyBlobBtn');
+      return _studioFetchAndVerifyMediaDownload(previewUrl, fname, _studioReadyVideoFileSize, btn);
     }
 
     let _studioReadyEdfLoadedOnce = false;
@@ -1918,18 +2269,137 @@
       }
     });
 
-    document.addEventListener('DOMContentLoaded', function() {
+    function _studioFmtVideoClock(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      const m = Math.floor(s / 60);
+      const r = String(s % 60).padStart(2, '0');
+      return `${m}:${r}`;
+    }
+
+    function studioTogglePlayerDotsMenu(ev, forceOpen) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      const menu = document.getElementById('studioPlayerDotsMenu');
+      const shell = document.getElementById('studioReadyPlayerShell');
+      if (!menu) return;
+      const open = typeof forceOpen === 'boolean' ? forceOpen : menu.classList.contains('d-none');
+      menu.classList.toggle('d-none', !open);
+      if (shell) shell.classList.toggle('menu-open', open);
+    }
+
+    function studioCyclePlayerSpeed() {
       const player = document.getElementById('studioVideoReadyPlayer');
-      if (player) {
-        player.addEventListener('playing', () => _studioSetReadyStatus(''));
-        player.addEventListener('canplay', () => _studioSetReadyStatus(''));
-        player.addEventListener('waiting', () => _studioSetReadyStatus('⏳ جاري تخزين بث الفيديو...'));
-        player.addEventListener('error', () => {
-          if (player.getAttribute('src')) {
-            _studioSetReadyStatus('تعذر تحميل ملف الفيديو حالياً — اضغط زر «معاينة وتشغيل الفيديو» لإعادة المحاولة.', true);
+      const lbl = document.getElementById('studioPlayerSpeedLabel');
+      if (!player) return;
+      const speeds = [1, 1.25, 1.5, 2];
+      const idx = speeds.indexOf(player.playbackRate);
+      const next = speeds[(idx + 1) % speeds.length];
+      player.playbackRate = next;
+      if (lbl) lbl.textContent = `${next}x`;
+    }
+
+    function studioToggleReadyFullscreen() {
+      studioTogglePlayerDotsMenu(null, false);
+      const shell = document.getElementById('studioReadyPlayerShell');
+      const player = document.getElementById('studioVideoReadyPlayer');
+      try {
+        if (document.fullscreenElement) {
+          document.exitFullscreen();
+        } else if (shell && shell.requestFullscreen) {
+          shell.requestFullscreen();
+        } else if (player && player.webkitEnterFullscreen) {
+          player.webkitEnterFullscreen();
+        }
+      } catch(_) {}
+    }
+
+    function _studioInitCustomReadyPlayer() {
+      const shell = document.getElementById('studioReadyPlayerShell');
+      const player = document.getElementById('studioVideoReadyPlayer');
+      const centerBtn = document.getElementById('studioPlayerCenterPlayBtn');
+      const miniBtn = document.getElementById('studioPlayerPlayMiniBtn');
+      const muteBtn = document.getElementById('studioPlayerMuteBtn');
+      const seekBar = document.getElementById('studioPlayerSeekBar');
+      const timeLbl = document.getElementById('studioPlayerTimeLabel');
+      if (!player) return;
+
+      const syncUi = () => {
+        const paused = player.paused || player.ended;
+        if (shell) shell.classList.toggle('is-playing', !paused);
+        const iconHtml = paused ? '<i class="fas fa-play"></i>' : '<i class="fas fa-pause"></i>';
+        if (centerBtn) centerBtn.innerHTML = iconHtml;
+        if (miniBtn) miniBtn.innerHTML = iconHtml;
+        if (muteBtn) {
+          muteBtn.innerHTML = player.muted
+            ? '<i class="fas fa-volume-xmark text-warning"></i>'
+            : '<i class="fas fa-volume-high"></i>';
+        }
+        const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 120;
+        const cur = Number.isFinite(player.currentTime) ? player.currentTime : 0;
+        if (timeLbl) timeLbl.textContent = `${_studioFmtVideoClock(cur)} / ${_studioFmtVideoClock(dur)}`;
+        if (seekBar && !seekBar.dataset.dragging) {
+          seekBar.value = String(Math.round((cur / dur) * 1000));
+        }
+      };
+
+      const togglePlay = () => {
+        studioTogglePlayerDotsMenu(null, false);
+        if (player.paused || player.ended) {
+          const p = player.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              player.muted = true;
+              player.play().catch(() => {});
+            });
           }
+        } else {
+          player.pause();
+        }
+      };
+
+      player.addEventListener('click', togglePlay);
+      if (centerBtn) centerBtn.addEventListener('click', togglePlay);
+      if (miniBtn) miniBtn.addEventListener('click', togglePlay);
+      if (muteBtn) {
+        muteBtn.addEventListener('click', () => {
+          player.muted = !player.muted;
+          syncUi();
         });
       }
+      if (seekBar) {
+        seekBar.addEventListener('pointerdown', () => { seekBar.dataset.dragging = '1'; });
+        seekBar.addEventListener('pointerup', () => { delete seekBar.dataset.dragging; });
+        seekBar.addEventListener('input', () => {
+          const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 120;
+          player.currentTime = (Number(seekBar.value) / 1000) * dur;
+          syncUi();
+        });
+      }
+
+      ['play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'volumechange'].forEach((evt) => {
+        player.addEventListener(evt, syncUi);
+      });
+      player.addEventListener('playing', () => _studioSetReadyStatus(''));
+      player.addEventListener('canplay', syncUi);
+      player.addEventListener('waiting', () => _studioSetReadyStatus('⏳ جاري تخزين بث الفيديو...'));
+      player.addEventListener('error', () => {
+        if (player.getAttribute('src')) {
+          _studioSetReadyStatus('تعذر تشغيل الفيديو حالياً — اضغط زر «معاينة وتشغيل الفيديو» لإعادة المحاولة.', true);
+        }
+      });
+
+      document.addEventListener('click', (ev) => {
+        const menu = document.getElementById('studioPlayerDotsMenu');
+        const dotsBtn = document.getElementById('studioPlayerDotsBtn');
+        if (!menu || menu.classList.contains('d-none')) return;
+        if (menu.contains(ev.target) || (dotsBtn && dotsBtn.contains(ev.target))) return;
+        studioTogglePlayerDotsMenu(null, false);
+      });
+
+      syncUi();
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      _studioInitCustomReadyPlayer();
       studioVideoToggleAudioPanel();
       studioLoadReadyEdfVideo(false);
     });
