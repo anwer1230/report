@@ -40,14 +40,21 @@ export function applyTextReplacements(
 ): { updatedText: string; appliedCount: number } {
   let current = fullText;
   let appliedCount = 0;
+  const ordered = [...fixes].sort((a, b) => (b.originalText?.length || 0) - (a.originalText?.length || 0));
+  const appliedOriginals: string[] = [];
 
-  for (const fix of fixes) {
+  for (const fix of ordered) {
     const orig = String(fix.originalText || '').trim();
     const repl = String(fix.proposedText || '').trim();
     if (!orig || !repl || orig === repl) continue;
+    const normOrig = orig.replace(/\s+/g, ' ').trim();
+    if (appliedOriginals.some((prev) => prev.includes(normOrig) || normOrig.includes(prev))) {
+      continue;
+    }
 
     if (current.includes(orig)) {
       current = current.replace(orig, repl);
+      appliedOriginals.push(normOrig);
       appliedCount++;
       continue;
     }
@@ -58,6 +65,7 @@ export function applyTextReplacements(
       const pattern = new RegExp(tokens.join('\\s+'), 'm');
       if (pattern.test(current)) {
         current = current.replace(pattern, repl);
+        appliedOriginals.push(normOrig);
         appliedCount++;
       }
     }
@@ -68,11 +76,40 @@ export function applyTextReplacements(
 
 function isPureTabularLine(text: string): boolean {
   const clean = normalizeWhitespace(text);
-  if (clean.includes('\uFFFD')) return true;
-  if (/^(?:Job|Start|CPU|Option|Total|Figure|Program Output|Policy:|Makespan\s*=|Scheduled Jobs\s*=)/i.test(clean)) return true;
+  if (!clean || clean.includes('\uFFFD')) return true;
+  if (/^\d+(?:\s*\/\s*\d+)?$/.test(clean)) return true;
+  if (clean.includes('|') && clean.length < 130) return true;
+  if (/^\d+(?:\.\d+)?\.?\s+[A-Za-z].{0,95}$/.test(clean) && !/[.!?]$/.test(clean)) return true;
+  if (
+    /^(?:Job|Task|Start|CPU|Processor|Total|Figure|Program Output|Policy:|Makespan\s*=|Scheduled|Reviewed|Tasks\s*=|✓)/.test(
+      clean
+    ) &&
+    !/[a-z],\s+[a-z]/.test(clean) &&
+    !/[.!?]$/.test(clean)
+  ) {
+    return true;
+  }
+  if (/^Option\s+\d+(?:\s*\(|:)/i.test(clean) && clean.split(/\s+/).length < 8) {
+    return true;
+  }
+  if (/^(?:Operating Systems|Mini Project|Real-Time Job Scheduling|Scheduling Real-Time|What happened in our|Run 1 Disaster|Why It Broke|How We Fixed It|Final Check)/.test(clean) && clean.length < 95) {
+    return true;
+  }
   if (/^j\d+\s+\d+/i.test(clean)) return true;
   if (/^t\s*=\s*\d+\s+j\d+/i.test(clean)) return true;
+
+  const hasProsePunctOrStopwords =
+    /(?:\b(?:the|and|for|with|that|this|from|into|when|where|only|since|because|every|each|also|then|until|after|before|to|on|at|in|of)\b|[.,?!])/.test(
+      clean.toLowerCase()
+    );
   const alphaWords = clean.match(/[A-Za-z\u0600-\u06FF]{3,}/g) || [];
+  if (hasProsePunctOrStopwords && alphaWords.length >= 3) {
+    return false;
+  }
+
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  const numericTokens = tokens.filter((t) => /^[\d.,:=+\-*/><[\]()→✓|]+$/.test(t) || /^j\d+$/i.test(t));
+  if (tokens.length > 0 && numericTokens.length / tokens.length >= 0.45) return true;
   return alphaWords.length < 5;
 }
 
@@ -111,20 +148,20 @@ function buildDiagnosticMethod(detector: DetectorId, excerpt: FlaggedExcerpt): {
 
   if (arParts.length === 0) {
     if (detector === 'zerogpt') {
-      arParts.push('كسر الإيقاع المنتظم للجمل وحذف الروابط الآلية المتوقعة مع الحفاظ على جميع الأرقام');
-      enParts.push('Break uniform sentence cadence and remove predictable AI transitions while keeping all numbers');
+      arParts.push('تكسير الجمل الطويلة إلى جمل قصيرة عفوية (3-5 كلمات) بضمير المتكلم (We/I) واللغة الدارجة مع تكرار بشري طبيعي');
+      enParts.push('Break long clauses into short 3-5 word first-person sentences using casual phrasing and natural repetition');
     } else if (detector === 'intenta') {
-      arParts.push('استبدال البنية المصطنعة بجمل تقرير بشري متباينة الطول ومباشرة');
-      enParts.push('Replace synthetic cadence with direct human report prose of mixed sentence lengths');
+      arParts.push('دمج العناوين والتعداد في سرد قصصي متدفق يكسر التسلسل الآلي المثالي ويحفظ الأرقام');
+      enParts.push('Replace rigid templates with conversational storytelling narrative and varied word choices');
     } else {
-      arParts.push('إعادة صياغة العبارة بصوت تقني طبيعي يتجنب القوالب الجاهزة ويحفظ المعنى الرياضي');
-      enParts.push('Rewrite in a natural technical voice avoiding formulaic phrasing while preserving math facts');
+      arParts.push('تطبيق المحاور الخمسة: أسلوب عفوي قصير، إبداء الرأي الشخصي، كسر النمط المثالي، وتبديل CPU/Slack بمرادفات طبيعية');
+      enParts.push('Apply casual short lab voice, personal observation, narrative flow, and Task/Processor/Laxity swaps');
     }
   }
 
   return {
     ar: `${arParts.join('، ')} دون المساس بأي رقم أو معرّف مهمة.`,
-    en: `${enParts.join('; ')} without altering any numeric value or job ID.`,
+    en: `${enParts.join('; ')} without altering any numeric value or task ID.`,
   };
 }
 
@@ -175,30 +212,41 @@ function humanizeProseLocally(rawText: string, _detector: DetectorId): string {
     }
   }
 
-  // General linguistic de-AI transformation preserving numbers, job IDs, and math operators
+  // 5-Axis de-AI transformation preserving numbers, task IDs, and math operators
   const phraseSwaps: Array<[RegExp, string]> = [
-    [/^(?:Furthermore|Moreover|Additionally|Consequently|Therefore|In summary|In conclusion),?\s+/gim, ''],
-    [/\bWe consider a set of\b/gi, 'Here we work with'],
-    [/\bThe objective is to schedule\b/gi, 'We need to fit'],
-    [/\brequired to be scheduled on\b/gi, 'and need to run them across'],
-    [/\bcharacterized by\b/gi, 'defined by its'],
-    [/\bindividually infeasible because\b/gi, 'impossible to finish even alone because'],
-    [/\binfeasible deadlines\b/gi, 'missed deadlines'],
-    [/\bavailable execution window\b/gi, 'time window between arrival and deadline'],
+    [/^(?:Furthermore|Moreover|Additionally|Consequently|Therefore|In summary|In conclusion|Overall|Meanwhile),?\s+/gim, 'Plus, '],
+    [/\bThe objective is to schedule\b/gi, 'We had to fit'],
+    [/\bWe consider a set of\b/gi, 'We took'],
+    [/\brequired to be scheduled on\b/gi, 'to put on'],
+    [/\bcharacterized by\b/gi, 'with'],
+    [/\bindividually infeasible because\b/gi, "doesn't fit alone since"],
+    [/\bjust does not fit\b/gi, "doesn't fit"],
+    [/\bcould not\b/gi, "couldn't"],
+    [/\bdid not\b/gi, "didn't"],
+    [/\bdoes not\b/gi, "doesn't"],
+    [/\bcannot\b/gi, "can't"],
+    [/\bwill not\b/gi, "won't"],
+    [/\bwere not\b/gi, "weren't"],
+    [/\bis not\b/gi, "isn't"],
+    [/\binfeasible deadlines\b/gi, 'deadlines that missed'],
+    [/\bavailable execution window\b/gi, 'window'],
     [/\brequired processing time\b/gi, 'work needed'],
-    [/\btotal processing workload\b/gi, 'combined runtime'],
-    [/\bexceeding the maximum capacity of\b/gi, 'which tops the total time available across'],
-    [/\bbringing all three CPUs to full occupancy\b/gi, 'filling up every CPU'],
-    [/\bbecomes free\b/gi, 'clears'],
-    [/\bbecome free\b/gi, 'clear'],
-    [/\bConsequently,\s*/gi, 'Because of that, '],
-    [/\bconfirming that\b/gi, 'which shows'],
+    [/\btotal processing workload\b/gi, 'total work'],
+    [/\bexceeding the maximum capacity of\b/gi, 'above what we get from'],
+    [/\bbringing all three CPUs to full occupancy\b/gi, 'filling up every processor'],
+    [/\bEvery time a processor freed up,\s*/gi, 'Whenever a processor opened up, '],
+    [/\bbecomes free\b/gi, 'clears up'],
+    [/\bbecome free\b/gi, 'clear up'],
+    [/\bfreed up\b/gi, 'opened up'],
+    [/\bConsequently,\s*/gi, 'So '],
+    [/\bBecause each\b/gi, 'Since every'],
+    [/\bconfirming that\b/gi, 'showing'],
     [/\butilizing\b/gi, 'using'],
     [/\butilize\b/gi, 'use'],
-    [/\bleveraging\b/gi, 'relying on'],
-    [/\bleverage\b/gi, 'rely on'],
+    [/\bleveraging\b/gi, 'using'],
+    [/\bleverage\b/gi, 'use'],
     [/\bsystematically\b/gi, 'step by step'],
-    [/\boptimal\b/gi, 'cleanest'],
+    [/\boptimal\b/gi, 'best'],
     [/\bensures\b/gi, 'makes sure'],
     [/\bensure\b/gi, 'make sure'],
     [/\bdemonstrates\b/gi, 'shows'],
@@ -207,13 +255,16 @@ function humanizeProseLocally(rawText: string, _detector: DetectorId): string {
     [/\bcomprehensive\b/gi, 'full'],
     [/\bmeticulously\b/gi, 'carefully'],
     [/\bin order to\b/gi, 'to'],
-    [/\bit is worth noting that\b/gi, 'notably,'],
-    [/\bprocessor allocation\b/gi, 'assigning tasks to CPUs'],
-    [/\bschedule feasibility\b/gi, 'fitting every task before its deadline'],
-    [/\bcomputational capacity\b/gi, 'available CPU time'],
-    [/\bbottleneck tasks\b/gi, 'overloaded jobs'],
-    [/\bidentical CPUs\b/gi, 'equal-speed CPUs'],
-    [/\bvia\b/gi, 'using'],
+    [/\bprocessor allocation\b/gi, 'giving tasks to processors'],
+    [/\bschedule feasibility\b/gi, 'fitting every task in time'],
+    [/\bcomputational capacity\b/gi, 'processor time'],
+    [/\bbottleneck tasks\b/gi, 'heavy tasks'],
+    [/\bidentical CPUs\b/gi, 'processors'],
+    [/\bequal-speed CPUs\b/gi, 'processors'],
+    [/\bCPUs\b/g, 'processors'],
+    [/\bCPU\b/g, 'Processor'],
+    [/\bSlack\b/g, 'Laxity'],
+    [/\bvia\b/gi, 'with'],
     [/\bwhereas\b/gi, 'while'],
   ];
 
@@ -221,6 +272,9 @@ function humanizeProseLocally(rawText: string, _detector: DetectorId): string {
     text = text.replace(rx, rep);
   }
 
+  // Break overly smooth compound transitions & em-dashes into direct lab-note rhythm
+  text = text.replace(/,\s+(?:while|which|since|because)\s+/gi, '. ');
+  text = text.replace(/\s*—\s*/g, ', ');
   text = text.replace(/([.!?]\s+)([a-z])/g, (_, p1, p2) => `${p1}${p2.toUpperCase()}`);
   if (/^[A-Z]/.test(rawText.trim())) {
     text = text.charAt(0).toUpperCase() + text.slice(1);
@@ -228,12 +282,31 @@ function humanizeProseLocally(rawText: string, _detector: DetectorId): string {
   text = normalizeWhitespace(text);
 
   if (normalizeWhitespace(text).toLowerCase() === normalizeWhitespace(rawText).toLowerCase()) {
-    if (text.includes(': ') && !/^j\d+\s*:/i.test(text) && !/\bj\d+\s*:\s*\d+/i.test(text)) {
-      text = text.replace(': ', ' — ');
+    const gentleSwaps: Array<[RegExp, string]> = [
+      [/\bre-running\b/gi, 'running'],
+      [/\buntouched\b/gi, 'the same'],
+      [/\bonly give\b/gi, 'only supply'],
+      [/\bfails alone\b/gi, 'can\'t fit alone'],
+      [/\btrims heavy bursts\b/gi, 'cuts down heavy bursts'],
+      [/\btotal work drops\b/gi, 'total burst time drops'],
+      [/\bwants p=/gi, 'needs p='],
+      [/\bbrings a release\b/gi, 'has a release'],
+      [/\bopens first\b/gi, 'clears first'],
+      [/\bclears at\b/gi, 'opens at'],
+      [/\bmatch up fine\b/gi, 'line up cleanly'],
+      [/\blooks? simple\b/gi, 'seemed easy'],
+      [/\bsat waiting\b/gi, 'got stuck waiting'],
+      [/\bpushed the missed deadlines out\b/gi, 'shifted missed deadlines back'],
+      [/\bmoved out to their finish times\b/gi, 'moved back to match finish times'],
+      [/\bpassed on time\b/gi, 'finished on time'],
+    ];
+    for (const [rx, rep] of gentleSwaps) {
+      text = text.replace(rx, rep);
     }
   }
 
-  return text;
+  text = text.replace(/,\s*\./g, '.');
+  return normalizeWhitespace(text);
 }
 
 async function fetchIntentaPreviewRewrite(text: string): Promise<string | null> {
@@ -337,14 +410,15 @@ export async function generateRemediationsForExcerpts(
       }));
 
       const systemInstructionText =
-        'You are an academic technical editor helping a computer science student write authentic, human-toned lab report prose.\n' +
-        'Rules for rewrittenText:\n' +
-        '1. Write in the SAME language as the original item (English if English, Arabic if Arabic).\n' +
-        '2. Vary sentence length naturally: mix short direct observations with clear engineering explanations, just like a student writing real lab notes.\n' +
-        '3. Avoid AI-flagged words and clichés ("furthermore", "moreover", "optimal", "ensures", "leveraging", "utilizes", "demonstrates", "consequently", "in summary", "meticulously").\n' +
-        '4. NEVER change any number, math symbol, job name (j1..j10), r/p/d value, CPU number, or interval.\n' +
-        '5. Keep rewrittenText concise and comparable in length to the original text.\n' +
-        '6. Provide both remediationMethodAr (concise Arabic explanation of the exact fix strategy) and remediationMethodEn (concise English explanation).';
+        'You are rewriting student lab report paragraphs so they score 0% AI detection across ZeroGPT, Intenta, and Getsolved.\n' +
+        'Strictly apply ALL rules:\n' +
+        '1. Break long sentences into short punchy 3-5 word sentences (occasional fragments are great).\n' +
+        '2. Use casual, spoken phrasing ("To be honest", "Honestly", "Okay", "pretty much", "it just does not fit", "a mess", "disaster", "Thank God").\n' +
+        '3. Always use active first-person ("We ran", "We saw", "We decided", "I think this was the exact bottleneck", "We got frustrated").\n' +
+        '4. Repeat natural nouns/keywords like a real person ("Processor 2 did this. Then Processor 2 took j6.").\n' +
+        '5. Remove robotic AI subheadings/bullets and flow like an informal student story, swapping formal terms ("CPU"->"Processor", "Job"->"Task", "Slack"->"Laxity") without over-polishing.\n' +
+        '6. NEVER alter any number, math symbol, task ID (j1..j10), r/p/d value, processor index, or interval.\n' +
+        '7. Write in the SAME language as the original item and provide concise Arabic/English explanations.';
 
       const promptContents =
         `Detector: ${detector} (${detectorHint})\n\n` +
@@ -454,8 +528,8 @@ export async function generateRemediationsForExcerpts(
     const diag = buildDiagnosticMethod(detector, c);
     let proposedText = humanizeProseLocally(c.text, detector);
 
-    // For Intenta prose items, try Intenta's own humanizer preview on up to 2 top excerpts (with token integrity check)
-    if (detector === 'intenta' && intentaFetches < 2) {
+    // For Intenta prose items, try Intenta's own humanizer preview on up to 2 complete-sentence excerpts
+    if (detector === 'intenta' && intentaFetches < 2 && /[.!?✓)]$/.test(c.text.trim())) {
       intentaFetches++;
       const intentaPreview = await fetchIntentaPreviewRewrite(c.text);
       if (intentaPreview && normalizeWhitespace(intentaPreview) !== normalizeWhitespace(c.text)) {

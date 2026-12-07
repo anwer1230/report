@@ -4,7 +4,6 @@ import {
   Download,
   ExternalLink,
   FileText,
-  Film,
   Play,
   Plus,
   RotateCcw,
@@ -103,23 +102,11 @@ export default function App() {
   const [isMinimized, setIsMinimized] = useState<boolean>(false);
   const [isClosed, setIsClosed] = useState<boolean>(false);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [videoWindowOpen, setVideoWindowOpen] = useState<boolean>(false);
-  const [videoWindowMinimized, setVideoWindowMinimized] = useState<boolean>(false);
-  const [videoWindowMaximized, setVideoWindowMaximized] = useState<boolean>(false);
-  const [videoDragOffset, setVideoDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [activeDesktopWindow, setActiveDesktopWindow] = useState<'edf' | 'video'>('edf');
   const dragRef = useRef<{ active: boolean; startX: number; startY: number }>({
     active: false,
     startX: 0,
     startY: 0,
   });
-  const videoDragRef = useRef<{ active: boolean; startX: number; startY: number }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-  });
-  const videoIframeRef = useRef<HTMLIFrameElement | null>(null);
-  const pendingAutoEdfVideoRef = useRef<Record<string, unknown> | null>(null);
 
   const [notification, setNotification] = useState<{ message: string; tone: NotificationTone } | null>(null);
   const [clockDisplay, setClockDisplay] = useState<string>('--:--:--');
@@ -193,20 +180,13 @@ export default function App() {
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      if (dragRef.current.active) {
-        const nx = Math.max(-180, Math.min(180, e.clientX - dragRef.current.startX));
-        const ny = Math.max(-60, Math.min(140, e.clientY - dragRef.current.startY));
-        setDragOffset({ x: nx, y: ny });
-      }
-      if (videoDragRef.current.active) {
-        const nx = Math.max(-220, Math.min(220, e.clientX - videoDragRef.current.startX));
-        const ny = Math.max(-90, Math.min(160, e.clientY - videoDragRef.current.startY));
-        setVideoDragOffset({ x: nx, y: ny });
-      }
+      if (!dragRef.current.active) return;
+      const nx = Math.max(-180, Math.min(180, e.clientX - dragRef.current.startX));
+      const ny = Math.max(-60, Math.min(140, e.clientY - dragRef.current.startY));
+      setDragOffset({ x: nx, y: ny });
     };
     const onUp = () => {
       dragRef.current.active = false;
-      videoDragRef.current.active = false;
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
@@ -215,14 +195,6 @@ export default function App() {
       document.removeEventListener('mouseup', onUp);
     };
   }, []);
-
-  const handleVideoTitleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
-    setActiveDesktopWindow('video');
-    if ((e.target as HTMLElement).closest('button') || videoWindowMaximized || window.innerWidth < 768) return;
-    videoDragRef.current.active = true;
-    videoDragRef.current.startX = e.clientX - videoDragOffset.x;
-    videoDragRef.current.startY = e.clientY - videoDragOffset.y;
-  };
 
   const handleTitleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('button') || isMaximized || window.innerWidth < 768) return;
@@ -365,42 +337,6 @@ export default function App() {
     setIsClosed(false);
     setIsMinimized(false);
     setDragOffset({ x: 0, y: 0 });
-    setActiveDesktopWindow('edf');
-  };
-
-  const openVideoWindow = () => {
-    setVideoWindowOpen(true);
-    setVideoWindowMinimized(false);
-    setVideoDragOffset({ x: 0, y: 0 });
-    setActiveDesktopWindow('video');
-  };
-
-  const triggerLiveEdfVideoGeneration = () => {
-    const payload = {
-      jobs: jobsDraft,
-      baseCpus,
-      mode,
-      strategy,
-      silent: true,
-      durationSeconds: 120,
-      youtubeHd: true,
-    };
-    const wasAlreadyOpen = videoWindowOpen;
-    openVideoWindow();
-    if (wasAlreadyOpen && videoIframeRef.current?.contentWindow) {
-      videoIframeRef.current.contentWindow.postMessage(
-        { type: 'GENERATE_EDF_LIVE_VIDEO', payload },
-        window.location.origin
-      );
-    } else {
-      pendingAutoEdfVideoRef.current = payload;
-    }
-    showNotification(
-      lang === 'ar'
-        ? 'تم فتح نافذة فيديو مشروع EDF (1080p HD MP4) — جاهز للمعاينة والتحميل والمشاركة لمشغل خارجي.'
-        : 'Opened EDF Project Execution Video window (1080p HD MP4).',
-      'success'
-    );
   };
 
   const runSingleDetectorCheck = useCallback(
@@ -768,20 +704,6 @@ export default function App() {
             {isAr ? 'فحص الاقتباس' : 'AI Detectors'}
           </span>
         </button>
-
-        <button
-          type="button"
-          onClick={openVideoWindow}
-          className="group flex flex-col items-center gap-1 p-2 rounded-xl hover:bg-white/15 active:bg-white/25 transition text-center focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
-          title={isAr ? 'فتح فيديو تنفيذ مشروع EDF (1080p HD MP4)' : 'Open EDF Project Execution Video (1080p HD MP4)'}
-        >
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-rose-500 via-amber-500 to-orange-600 shadow-lg flex items-center justify-center border border-white/30 group-hover:scale-105 transition">
-            <Film className="w-6 h-6 text-white" />
-          </div>
-          <span className="text-[11px] font-medium text-white/95 drop-shadow leading-tight">
-            {isAr ? 'فيديو المشروع (HD)' : 'Project Video (HD)'}
-          </span>
-        </button>
       </aside>
 
       {/* منطقة عرض النافذة الرئيسية */}
@@ -790,11 +712,8 @@ export default function App() {
         {!isClosed && !isMinimized && (
           <section
             id="edfWindow"
-            onMouseDown={() => setActiveDesktopWindow('edf')}
             aria-label={isAr ? 'نافذة مجدول EDF' : 'EDF Real-Time Scheduler Window'}
             className={`window-shadow bg-edf-surface flex flex-col transition-all duration-150 overflow-hidden ${
-              activeDesktopWindow === 'edf' ? 'relative z-30' : 'relative z-20'
-            } ${
               isMaximized
                 ? 'max-w-none w-full min-h-[calc(100vh-56px)] rounded-none'
                 : 'w-full max-w-[1260px] rounded-xl min-h-[620px]'
@@ -1256,17 +1175,6 @@ export default function App() {
                 >
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">{isAr ? 'كشف الاقتباس (3)' : 'Detectors (3)'}</span>
-                </button>
-
-                {/* فيديو تنفيذ المشروع HD */}
-                <button
-                  type="button"
-                  onClick={triggerLiveEdfVideoGeneration}
-                  title={isAr ? 'عرض وتحميل ومشاركة فيديو تنفيذ مشروع EDF (1080p HD MP4)' : 'View, Download & Share EDF Execution Video (1080p HD MP4)'}
-                  className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-700 hover:to-amber-700 text-white border border-rose-700 shadow-xs transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                >
-                  <Film className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{isAr ? 'فيديو المشروع (HD)' : 'EDF Video (HD)'}</span>
                 </button>
 
                 {/* تبديل اللغة */}
@@ -2176,7 +2084,7 @@ export default function App() {
         )}
 
         {/* بطاقة استعادة النافذة في حال إغلاقها */}
-        {isClosed && (!videoWindowOpen || videoWindowMinimized) && (
+        {isClosed && (
           <div className="max-w-md w-full bg-white/95 backdrop-blur rounded-2xl p-6 text-center shadow-2xl border border-white/40 space-y-4">
             <div className="w-12 h-12 rounded-xl bg-edf-blue text-white mx-auto flex items-center justify-center shadow">
               <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2201,125 +2109,11 @@ export default function App() {
           </div>
         )}
 
-        {isMinimized && !isClosed && (!videoWindowOpen || videoWindowMinimized) && (
+        {isMinimized && !isClosed && (
           <div className="text-center text-white/80 text-xs sm:text-sm bg-slate-900/60 border border-white/15 px-4 py-2.5 rounded-xl backdrop-blur">
             {isAr
               ? 'النافذة مصغرة — اضغط على EDF Real-Time Scheduler في شريط المهام بالأسفل لاستعادتها.'
               : 'Window minimized — click EDF Real-Time Scheduler on the bottom taskbar to restore.'}
-          </div>
-        )}
-
-        {/* نافذة فيديو تنفيذ مشروع EDF الفعلي (MP4) */}
-        {videoWindowOpen && !videoWindowMinimized && (
-          <div
-            className={`fixed inset-0 flex items-center justify-center pointer-events-none p-2 sm:p-5 ${
-              activeDesktopWindow === 'video' ? 'z-40' : 'z-20'
-            }`}
-          >
-            <section
-              id="videoAppWindow"
-              onMouseDown={() => setActiveDesktopWindow('video')}
-              aria-label={isAr ? 'نافذة فيديو تنفيذ مشروع EDF (1080p HD)' : 'EDF Execution Video (1080p HD) Window'}
-              className={`pointer-events-auto window-shadow bg-slate-900 flex flex-col overflow-hidden transition-all duration-150 border border-white/20 ${
-                videoWindowMaximized
-                  ? 'w-full h-[calc(100vh-56px)] rounded-none'
-                  : 'w-full max-w-[1100px] h-[82vh] min-h-[540px] rounded-xl'
-              }`}
-              style={{
-                transform: videoWindowMaximized
-                  ? 'translate(0px, 0px)'
-                  : `translate(${videoDragOffset.x}px, ${videoDragOffset.y}px)`,
-              }}
-            >
-              <header
-                onMouseDown={handleVideoTitleMouseDown}
-                className="bg-gradient-to-r from-[#0f2942] via-[#1d4e89] to-[#008b94] text-white px-3 py-2 flex items-center justify-between gap-2 cursor-move select-none border-b border-white/15 shrink-0"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded-md bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                    <Film className="w-4 h-4 text-amber-300" />
-                  </div>
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="font-bold text-xs sm:text-sm tracking-wide truncate">
-                      {isAr ? 'فيديو تنفيذ مشروع EDF الفعلي (MP4)' : 'EDF Project Execution Video (MP4)'}
-                    </span>
-                    <span className="hidden sm:inline-block text-white/60 text-xs">—</span>
-                    <span className="hidden sm:inline-block text-xs text-amber-200 font-mono-tabular truncate">
-                      1920×1080 Full HD · MP4 · Share & Download
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setVideoWindowMinimized(true)}
-                    aria-label={isAr ? 'تصغير نافذة الفيديو' : 'Minimize Video Window'}
-                    title={isAr ? 'تصغير إلى شريط المهام' : 'Minimize'}
-                    className="w-7 h-7 rounded-md hover:bg-white/15 active:bg-white/25 flex items-center justify-center transition cursor-pointer"
-                  >
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <line x1="5" y1="12" x2="19" y2="12" />
-                    </svg>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVideoDragOffset({ x: 0, y: 0 });
-                      setVideoWindowMaximized((prev) => !prev);
-                    }}
-                    aria-label={isAr ? 'تكبير أو استعادة نافذة الفيديو' : 'Maximize Video Window'}
-                    title={isAr ? 'تكبير / استعادة' : 'Maximize / Restore'}
-                    className="w-7 h-7 rounded-md hover:bg-white/15 active:bg-white/25 flex items-center justify-center transition cursor-pointer"
-                  >
-                    {videoWindowMaximized ? (
-                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <rect x="7" y="4" width="13" height="13" rx="1.5" />
-                        <path d="M4 9v11h11" />
-                      </svg>
-                    ) : (
-                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <rect x="4" y="4" width="16" height="16" rx="2" />
-                      </svg>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setVideoWindowOpen(false)}
-                    aria-label={isAr ? 'إغلاق نافذة الفيديو' : 'Close Video Window'}
-                    title={isAr ? 'إغلاق النافذة' : 'Close'}
-                    className="w-7 h-7 rounded-md hover:bg-red-600 active:bg-red-700 flex items-center justify-center transition cursor-pointer"
-                  >
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  </button>
-                </div>
-              </header>
-
-              <iframe
-                ref={videoIframeRef}
-                onLoad={() => {
-                  if (pendingAutoEdfVideoRef.current && videoIframeRef.current?.contentWindow) {
-                    const payload = pendingAutoEdfVideoRef.current;
-                    pendingAutoEdfVideoRef.current = null;
-                    setTimeout(() => {
-                      videoIframeRef.current?.contentWindow?.postMessage(
-                        { type: 'GENERATE_EDF_LIVE_VIDEO', payload },
-                        window.location.origin
-                      );
-                    }, 150);
-                  }
-                }}
-                src="/html_to_video.html"
-                allow="autoplay; web-share; fullscreen"
-                title={isAr ? 'فيديو تنفيذ مشروع EDF الفعلي (MP4)' : 'EDF Project Execution Video (MP4)'}
-                className="w-full flex-1 border-0 bg-[#f1f5f9]"
-              />
-            </section>
           </div>
         )}
       </main>
@@ -2341,28 +2135,10 @@ export default function App() {
           <button
             type="button"
             onClick={restoreOrFocusWindow}
-            className={`px-3 py-1 rounded-lg border flex items-center gap-2 transition cursor-pointer ${
-              activeDesktopWindow === 'edf' && !isClosed && !isMinimized
-                ? 'bg-white/20 border-sky-400/60'
-                : 'bg-white/10 hover:bg-white/20 border-white/20'
-            }`}
+            className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 flex items-center gap-2 transition cursor-pointer"
           >
             <span className={`w-2 h-2 rounded-full ${isClosed ? 'bg-slate-400' : 'bg-sky-400'}`} />
             <span>EDF Real-Time Scheduler</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={openVideoWindow}
-            className={`px-3 py-1 rounded-lg border flex items-center gap-2 transition cursor-pointer ${
-              activeDesktopWindow === 'video' && videoWindowOpen && !videoWindowMinimized
-                ? 'bg-rose-600/35 border-rose-400/70'
-                : 'bg-white/10 hover:bg-white/20 border-white/20'
-            }`}
-          >
-            <span className={`w-2 h-2 rounded-full ${videoWindowOpen ? 'bg-rose-400' : 'bg-slate-400'}`} />
-            <Film className="w-3.5 h-3.5 text-rose-300" />
-            <span>{isAr ? 'فيديو تنفيذ المشروع (MP4)' : 'Project Video (MP4)'}</span>
           </button>
         </div>
 

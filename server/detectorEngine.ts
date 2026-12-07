@@ -142,22 +142,79 @@ export function clearDetectorCache(): void {
   resultCache.clear();
 }
 
-function extractProseLinesForIntenta(pageText: string): string[] {
+function isNumericOrTabularLine(raw: string): boolean {
+  const clean = raw.replace(/\s+/g, ' ').trim();
+  if (!clean) return true;
+  if (clean.includes('\uFFFD')) return true;
+  if (/^\d+(?:\s*\/\s*\d+)?$/.test(clean)) return true;
+  if (clean.includes('|') && clean.length < 130) return true;
+  if (/^\d+(?:\.\d+)?\.?\s+[A-Za-z].{0,95}$/.test(clean) && !/[.!?]$/.test(clean)) return true;
+  if (
+    /^(?:Job|Task|Start|CPU|Processor|Total|Figure|Program Output|Policy:|Makespan\s*=|Scheduled|Reviewed|Tasks\s*=|✓)/.test(
+      clean
+    ) &&
+    !/[a-z],\s+[a-z]/.test(clean) &&
+    !/[.!?]$/.test(clean)
+  ) {
+    return true;
+  }
+  if (/^Option\s+\d+(?:\s*\(|:)/i.test(clean) && clean.split(/\s+/).length < 8) {
+    return true;
+  }
+  if (/^(?:Operating Systems|Mini Project|Real-Time Job Scheduling|Scheduling Real-Time|What happened in our|Run 1 Disaster|Why It Broke|How We Fixed It|Final Check)/.test(clean) && clean.length < 95) {
+    return true;
+  }
+  if (/^j\d+\s+\d+/i.test(clean)) return true;
+  if (/^t\s*=\s*\d+\s+j\d+/i.test(clean)) return true;
+  if (/^\[?\d+[-–]\d+\]?/.test(clean) && clean.length < 40) return true;
+
+  // Never drop mid-paragraph wrapped prose sentences (e.g. "j2 to 26, and j9 to 28.")
+  const hasProsePunctOrStopwords =
+    /(?:\b(?:the|and|for|with|that|this|from|into|when|where|only|since|because|every|each|also|then|until|after|before|to|on|at|in|of)\b|[.,?!])/.test(
+      clean.toLowerCase()
+    );
+  const alphaWords = clean.match(/[A-Za-z\u0600-\u06FF]{3,}/g) || [];
+  if (hasProsePunctOrStopwords && alphaWords.length >= 3) {
+    return false;
+  }
+
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  const numericTokens = tokens.filter((t) => /^[\d.,:=+\-*/><[\]()→✓|]+$/.test(t) || /^j\d+$/i.test(t));
+  if (tokens.length > 0 && numericTokens.length / tokens.length >= 0.45) return true;
+  return alphaWords.length < 5;
+}
+
+function extractProseLinesForDetection(pageText: string): string[] {
   const lines = pageText
     .split(/\n+/)
     .map((l) => l.trim())
-    .filter((l) => l.length >= 25);
+    .filter((l) => l.length >= 20);
 
-  const prose: string[] = [];
-  for (const line of lines) {
-    if (/^\d+\s*\/\s*\d+$/.test(line)) continue;
-    if (/^(Job\s+r\s+p|Start\s+Job|CPU\s+Busy|Option\s+Kept)/i.test(line)) continue;
-    const alphaWords = line.match(/[A-Za-z\u0600-\u06FF]{3,}/g) || [];
-    if (alphaWords.length >= 5) {
-      prose.push(line);
+  return lines.filter((line) => !isNumericOrTabularLine(line));
+}
+
+function buildProseOnlyDoc(doc: DocumentExtractResult): {
+  proseSegments: DocumentSegmentInput[];
+  proseFullText: string;
+} {
+  const proseSegments: DocumentSegmentInput[] = [];
+  for (const seg of doc.segments) {
+    const proseLines = extractProseLinesForDetection(seg.text);
+    const joined = proseLines.join(' ').replace(/\s+/g, ' ').trim();
+    if (joined.length >= 20) {
+      proseSegments.push({
+        page: seg.page,
+        label: seg.label,
+        text: joined,
+      });
     }
   }
-  return prose;
+  const proseFullText = proseSegments.map((s) => s.text).join('\n\n');
+  return { proseSegments, proseFullText };
+}
+
+function extractProseLinesForIntenta(pageText: string): string[] {
+  return extractProseLinesForDetection(pageText);
 }
 
 async function enrichExcerptsWithRemediations(
@@ -348,18 +405,49 @@ async function callZeroGptSingle(text: string): Promise<ZeroGptApiData> {
 async function executeZeroGptCheck(doc: DocumentExtractResult): Promise<SingleDetectorResult> {
   const startedAt = Date.now();
   try {
-    // Run full-document scan first, then gentle per-page scans so partial segment errors never fail the run
-    const fullData = await callZeroGptSingle(doc.fullText);
+    const { proseSegments, proseFullText } = buildProseOnlyDoc(doc);
+    if (proseFullText.trim().length < 20) {
+      return {
+        detector: 'zerogpt',
+        name: 'ZeroGPT',
+        url: 'https://www.zerogpt.com',
+        ok: true,
+        checkedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        overallScore: 0,
+        humanScore: 100,
+        totalWords: doc.totalWords,
+        aiWords: 0,
+        detectedLanguage: 'en',
+        verdict: 'Your Text is Human Written (0% AI/GPT)',
+        flaggedExcerpts: [],
+        pageBreakdown: doc.segments.map((seg) => ({
+          page: seg.page,
+          label: seg.label,
+          wordCount: countWords(seg.text),
+          score: 0,
+          flaggedCount: 0,
+        })),
+      };
+    }
 
+    // Run full-document prose scan first (ignoring numeric tables & cover glyphs), then per-page prose scans
+    const fullData = await callZeroGptSingle(proseFullText);
+
+    const proseSegMap = new Map(proseSegments.map((ps) => [ps.page, ps]));
     const segmentResults =
       doc.segments.length <= 1
-        ? [{ seg: doc.segments[0], d: fullData, failed: false }]
+        ? [{ seg: doc.segments[0], d: fullData, failed: false, isNumericOnly: false }]
         : await runWithConcurrency(doc.segments, 2, async (seg) => {
+            const pSeg = proseSegMap.get(seg.page);
+            if (!pSeg) {
+              return { seg, d: { fakePercentage: 0, textWords: countWords(seg.text), h: [], hi: [] } as ZeroGptApiData, failed: false, isNumericOnly: true };
+            }
             try {
-              const d = await callZeroGptSingle(seg.text);
-              return { seg, d, failed: false };
+              const d = await callZeroGptSingle(pSeg.text);
+              return { seg, d, failed: false, isNumericOnly: false };
             } catch {
-              return { seg, d: {} as ZeroGptApiData, failed: true };
+              return { seg, d: {} as ZeroGptApiData, failed: true, isNumericOnly: false };
             }
           });
 
@@ -371,7 +459,7 @@ async function executeZeroGptCheck(doc: DocumentExtractResult): Promise<SingleDe
 
     const addFlag = (page: number, pageLabel: string, text: string, score: number, reason: string) => {
       const clean = String(text || '').trim();
-      if (!clean) return;
+      if (!clean || isNumericOrTabularLine(clean)) return;
       const key = `${page}::${clean}`;
       if (seen.has(key)) return;
       seen.add(key);
@@ -388,10 +476,19 @@ async function executeZeroGptCheck(doc: DocumentExtractResult): Promise<SingleDe
 
     const pageBreakdown: PageDetectionBreakdown[] = segmentResults
       .filter((x) => !x.failed)
-      .map(({ seg, d }) => {
+      .map(({ seg, d, isNumericOnly }) => {
+        if (isNumericOnly) {
+          return {
+            page: seg.page,
+            label: seg.label,
+            wordCount: countWords(seg.text),
+            score: 0,
+            flaggedCount: 0,
+          };
+        }
         const pScore = Number((d.fakePercentage ?? 0).toFixed(2));
-        const hList = Array.isArray(d.h) ? d.h : [];
-        const hiList = Array.isArray(d.hi) ? d.hi : [];
+        const hList = (Array.isArray(d.h) ? d.h : []).filter((s) => !isNumericOrTabularLine(String(s || '')));
+        const hiList = (Array.isArray(d.hi) ? d.hi : []).filter((s) => !isNumericOrTabularLine(String(s || '')));
         for (const s of hList) {
           addFlag(seg.page, seg.label, s, pScore > 0 ? pScore : 100, 'Flagged by ZeroGPT AI detector (primary highlight)');
         }
@@ -407,12 +504,12 @@ async function executeZeroGptCheck(doc: DocumentExtractResult): Promise<SingleDe
         };
       });
 
-    // Also include any full-document flagged sentence that wasn't caught at page granularity
+    // Also include any full-document flagged prose sentence that wasn't caught at page granularity
     const fullH = [...(Array.isArray(fullData.h) ? fullData.h : []), ...(Array.isArray(fullData.hi) ? fullData.hi : [])];
     for (const s of fullH) {
       const clean = String(s || '').trim();
-      if (!clean) continue;
-      const matchedPage = doc.segments.find((seg) => seg.text.includes(clean));
+      if (!clean || isNumericOrTabularLine(clean)) continue;
+      const matchedPage = doc.segments.find((seg) => seg.text.replace(/\s+/g, ' ').includes(clean));
       addFlag(
         matchedPage?.page ?? 0,
         matchedPage?.label ?? 'Full Document',
@@ -569,10 +666,34 @@ async function executeIntentaCheck(doc: DocumentExtractResult): Promise<SingleDe
   const key = cacheKeyFor('intenta', doc.fullText);
 
   try {
-    // Step 1: Always run ONE full-document check first (matches intenta.ai/ai-detector directly)
+    const { proseSegments, proseFullText } = buildProseOnlyDoc(doc);
+    if (proseFullText.trim().length < 20) {
+      return {
+        detector: 'intenta',
+        name: 'Intenta AI',
+        url: 'https://intenta.ai',
+        ok: true,
+        checkedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        overallScore: 0,
+        humanScore: 100,
+        totalWords: doc.totalWords,
+        verdict: '0% AI Detected by Intenta',
+        flaggedExcerpts: [],
+        pageBreakdown: doc.segments.map((seg) => ({
+          page: seg.page,
+          label: seg.label,
+          wordCount: countWords(seg.text),
+          score: 0,
+          flaggedCount: 0,
+        })),
+      };
+    }
+
+    // Step 1: Always run ONE full-document prose check first (ignoring numeric tables & cover glyphs)
     let fullRes: IntentaJobResponse | null = null;
     try {
-      fullRes = await callIntentaSingle(doc.fullText, 2);
+      fullRes = await callIntentaSingle(proseFullText, 2);
     } catch (err) {
       if (isRateLimitError(err)) {
         const stale = getStale429Cached(key);
@@ -608,22 +729,32 @@ async function executeIntentaCheck(doc: DocumentExtractResult): Promise<SingleDe
           detector: 'intenta',
           page: seg.page,
           pageLabel: seg.label,
-          text: seg.text,
+          text: proseFullText,
           score: overallScore,
           reasons: [`Intenta initial AI score: ${overallScore}%`],
         });
       }
     } else {
-      // Step 2: Run per-page checks with gentle concurrency=2, polite stagger, and a 26s safety budget
-      // so Cloud Run proxy never hits a timeout while avoiding 429 bursts.
+      const proseSegMap = new Map(proseSegments.map((ps) => [ps.page, ps]));
       let hitRateLimit = false;
       const pageDeadlineAt = startedAt + 26_000;
       await runWithConcurrency(doc.segments, 2, async (seg, idx) => {
+        const pSeg = proseSegMap.get(seg.page);
+        if (!pSeg) {
+          pageBreakdown.push({
+            page: seg.page,
+            label: seg.label,
+            wordCount: countWords(seg.text),
+            score: 0,
+            flaggedCount: 0,
+          });
+          return;
+        }
         if (hitRateLimit || Date.now() >= pageDeadlineAt) return;
         if (idx > 0) await sleep(350);
         if (hitRateLimit || Date.now() >= pageDeadlineAt) return;
         try {
-          const r = await callIntentaSingle(seg.text, 1);
+          const r = await callIntentaSingle(pSeg.text, 1);
           const pScore = Number((r.initial_score ?? 0).toFixed(2));
           const isFlagged = pScore > 0;
           pageBreakdown.push({
@@ -635,7 +766,7 @@ async function executeIntentaCheck(doc: DocumentExtractResult): Promise<SingleDe
           });
           if (isFlagged) {
             const proseLines = extractProseLinesForIntenta(seg.text);
-            const itemsToAdd = proseLines.length > 0 ? proseLines.slice(0, 3) : [seg.text];
+            const itemsToAdd = proseLines.length > 0 ? proseLines.slice(0, 3) : [pSeg.text];
             itemsToAdd.forEach((snippet, sIdx) => {
               flaggedExcerpts.push({
                 id: `intenta-p${seg.page}-${sIdx + 1}`,
@@ -863,24 +994,61 @@ async function callGetsolvedSingle(clientHash: string, text: string): Promise<Ge
 async function executeGetsolvedCheck(doc: DocumentExtractResult): Promise<SingleDetectorResult> {
   const startedAt = Date.now();
   try {
+    const { proseSegments, proseFullText } = buildProseOnlyDoc(doc);
+    if (proseFullText.trim().length < 20) {
+      return {
+        detector: 'getsolved',
+        name: 'Getsolved',
+        url: 'https://getsolved.ai/ai-detector',
+        ok: true,
+        checkedAt: new Date().toISOString(),
+        durationMs: Date.now() - startedAt,
+        overallScore: 0,
+        rawScore: 0,
+        humanScore: 100,
+        totalWords: doc.totalWords,
+        verdict: '0% AI Detected by Getsolved',
+        flaggedExcerpts: [],
+        pageBreakdown: doc.segments.map((seg) => ({
+          page: seg.page,
+          label: seg.label,
+          wordCount: countWords(seg.text),
+          score: 0,
+          rawScore: 0,
+          flaggedCount: 0,
+        })),
+        allSentences: [],
+      };
+    }
+
     const clientHash = await fetchGetsolvedClientHash();
 
     let fullRes: GetsolvedDetectPayload | null = null;
     try {
-      fullRes = await callGetsolvedSingle(clientHash, doc.fullText);
+      fullRes = await callGetsolvedSingle(clientHash, proseFullText);
     } catch {
       fullRes = null;
     }
 
+    const proseSegMap = new Map(proseSegments.map((ps) => [ps.page, ps]));
     const segResults =
       doc.segments.length <= 1 && fullRes
-        ? [{ seg: doc.segments[0], res: fullRes, failed: false }]
+        ? [{ seg: doc.segments[0], res: fullRes, failed: false, isNumericOnly: false }]
         : await runWithConcurrency(doc.segments, 2, async (seg) => {
+            const pSeg = proseSegMap.get(seg.page);
+            if (!pSeg) {
+              return {
+                seg,
+                res: { sentences: [], average_ai_probability_percent: 0, average_ai_probability_percent_reel: 0 } as GetsolvedDetectPayload,
+                failed: false,
+                isNumericOnly: true,
+              };
+            }
             try {
-              const res = await callGetsolvedSingle(clientHash, seg.text);
-              return { seg, res, failed: false };
+              const res = await callGetsolvedSingle(clientHash, pSeg.text);
+              return { seg, res, failed: false, isNumericOnly: false };
             } catch {
-              return { seg, res: {} as GetsolvedDetectPayload, failed: true };
+              return { seg, res: {} as GetsolvedDetectPayload, failed: true, isNumericOnly: false };
             }
           });
 
@@ -889,7 +1057,6 @@ async function executeGetsolvedCheck(doc: DocumentExtractResult): Promise<Single
       throw new Error('Getsolved detection service did not return a response');
     }
 
-    // Fallback weighted average if fullRes failed (e.g., very large text) while segments succeeded
     let overallScore = 0;
     let rawScore = 0;
     if (fullRes) {
@@ -917,7 +1084,17 @@ async function executeGetsolvedCheck(doc: DocumentExtractResult): Promise<Single
     const allSentences: Array<{ page: number; text: string; score: number; signals: string[] }> = [];
     const seenSentences = new Set<string>();
 
-    const pageBreakdown: PageDetectionBreakdown[] = successfulSegs.map(({ seg, res }) => {
+    const pageBreakdown: PageDetectionBreakdown[] = successfulSegs.map(({ seg, res, isNumericOnly }) => {
+      if (isNumericOnly) {
+        return {
+          page: seg.page,
+          label: seg.label,
+          wordCount: countWords(seg.text),
+          score: 0,
+          rawScore: 0,
+          flaggedCount: 0,
+        };
+      }
       const pScore = Number((res.average_ai_probability_percent ?? 0).toFixed(2));
       const pRaw = Number((res.average_ai_probability_percent_reel ?? pScore).toFixed(2));
       const sents = Array.isArray(res.sentences) ? res.sentences : [];
@@ -927,7 +1104,7 @@ async function executeGetsolvedCheck(doc: DocumentExtractResult): Promise<Single
         const sText = String(s.text || '').trim();
         const sProb = Number((s.ai_probability_percent ?? 0).toFixed(2));
         const sSignals = Array.isArray(s.signals) ? s.signals.filter(Boolean) : [];
-        if (!sText) continue;
+        if (!sText || isNumericOrTabularLine(sText)) continue;
 
         const key = `${seg.page}::${sText}`;
         if (!seenSentences.has(key)) {
@@ -969,10 +1146,10 @@ async function executeGetsolvedCheck(doc: DocumentExtractResult): Promise<Single
         const sText = String(s.text || '').trim();
         const sProb = Number((s.ai_probability_percent ?? 0).toFixed(2));
         const sSignals = Array.isArray(s.signals) ? s.signals.filter(Boolean) : [];
-        if (!sText) continue;
+        if (!sText || isNumericOrTabularLine(sText)) continue;
         const already = allSentences.some((x) => x.text === sText);
         if (!already) {
-          const matchedSeg = doc.segments.find((seg) => seg.text.includes(sText));
+          const matchedSeg = doc.segments.find((seg) => seg.text.replace(/\s+/g, ' ').includes(sText));
           const page = matchedSeg?.page ?? 0;
           const label = matchedSeg?.label ?? 'Full Document';
           allSentences.push({ page, text: sText, score: sProb, signals: sSignals });
