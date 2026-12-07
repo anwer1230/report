@@ -123,3 +123,78 @@ export function getContrastText(hex: string): string {
   const yiq = (r * 299 + g * 587 + b * 114) / 1000;
   return yiq >= 145 ? '#0f172a' : '#ffffff';
 }
+
+export type DetectorEngineId = 'intenta' | 'zerogpt' | 'getsolved';
+
+export interface ExtractedSentence {
+  id: number;
+  page: number;
+  text: string;
+  wordCount: number;
+  charCount: number;
+  isTechnicalTableLine: boolean;
+}
+
+export interface FlaggedQuoteItem {
+  id: string;
+  engine: DetectorEngineId;
+  sentenceId: number;
+  page: number;
+  quote: string;
+  score: number;
+  category: 'plagiarism' | 'ai_pattern' | 'lacks_details' | 'unnatural_flow';
+  reason: string;
+  reasonAr: string;
+  tags: string[];
+  sourceUrl?: string;
+  sourceTitle?: string;
+  humanFixHint?: string;
+}
+
+export interface EngineVerificationResult {
+  engine: DetectorEngineId;
+  engineName: string;
+  referenceUrl: string;
+  overallScore: number;
+  plagiarismScore: number;
+  aiScore: number;
+  humanScore: number;
+  verdict: 'human_clean' | 'mixed_signals' | 'flagged';
+  verdictAr: string;
+  verdictEn: string;
+  analyzedSentencesCount: number;
+  flaggedSentencesCount: number;
+  metrics: {
+    perplexity: number;
+    burstiness: number;
+    lexicalDiversity: number;
+    avgSentenceLength: number;
+    concreteDetailRatio: number;
+    templatePhraseHits: number;
+    webMatchesCount: number;
+  };
+  webSources: Array<{ title: string; url: string; matchedSnippet?: string }>;
+  flaggedQuotes: FlaggedQuoteItem[];
+  methodologyNoteAr: string;
+  methodologyNoteEn: string;
+  analyzedAt: string;
+}
+
+export interface UnifiedPlagiarismResponse {
+  sourceLabel: string;
+  pageCount: number;
+  totalWords: number;
+  totalSentences: number;
+  engines: EngineVerificationResult[];
+  mergedQuotes: Array<{
+    sentenceId: number;
+    page: number;
+    quote: string;
+    maxScore: number;
+    detections: FlaggedQuoteItem[];
+  }>;
+  pages: Array<{ page: number; text: string }>;
+  sentences: ExtractedSentence[];
+  analyzedAt: string;
+}
+

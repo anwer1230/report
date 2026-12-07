@@ -25,6 +25,11 @@ import {
   startHtmlToVideoRender,
 } from './server/videoStudioEngine.js';
 import { generateReadyYoutubeEdfVideo, startLiveEdfLabVideoRender } from './server/edfLabVideo.js';
+import {
+  DetectorEngineId,
+  extractReportDocument,
+  runPlagiarismVerification,
+} from './server/plagiarismEngine.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 let latestRun: RunResult | null = null;
@@ -240,6 +245,42 @@ async function startServer() {
       files: listProjectFiles(),
       artifacts: getOutputArtifacts(),
     });
+  });
+
+  // ================= API: Plagiarism & AI Detection (Intenta / ZeroGPT / Getsolved) =================
+  app.get('/api/plagiarism/extract', async (_req, res) => {
+    try {
+      await ensureInitialRun();
+      const doc = await extractReportDocument();
+      res.json(doc);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/plagiarism/analyze', async (req, res) => {
+    try {
+      await ensureInitialRun();
+      const body = (req.body || {}) as {
+        engines?: unknown;
+        customText?: unknown;
+      };
+      const allowed: DetectorEngineId[] = ['intenta', 'zerogpt', 'getsolved'];
+      const rawEngines = Array.isArray(body.engines) ? body.engines : allowed;
+      const engines = rawEngines.filter((e): e is DetectorEngineId =>
+        typeof e === 'string' && allowed.includes(e as DetectorEngineId)
+      );
+      if (engines.length === 0) {
+        res.status(400).json({ error: 'يجب تحديد محرك فحص واحد على الأقل (intenta, zerogpt, getsolved).' });
+        return;
+      }
+      const customText = typeof body.customText === 'string' ? body.customText : undefined;
+      const report = await runPlagiarismVerification({ engines, customText });
+      res.json(report);
+    } catch (err) {
+      console.error('Plagiarism verification error:', err);
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // ================= API: HTML to Video & Audio Studio =================

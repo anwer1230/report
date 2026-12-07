@@ -8,23 +8,35 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Share2,
+  ShieldCheck,
   Trash2,
+  X,
   XCircle,
+  MessageCircle,
 } from 'lucide-react';
 import {
   ApiStateResponse,
   ArtifactInfo,
+  DetectorEngineId,
+  FlaggedQuoteItem,
   JobInput,
   ProjectFileInfo,
   RunResult,
   SchedulingMode,
   SolutionStrategy,
+  UnifiedPlagiarismResponse,
 } from './types';
 import { InteractiveGantt } from './components/InteractiveGantt';
 import { VerificationTables } from './components/VerificationTables';
 import { TerminalAndFiles } from './components/TerminalAndFiles';
+import {
+  DetectorEngineIcon,
+  DetectorSubView,
+  PlagiarismSuite,
+} from './components/PlagiarismSuite';
 
-type WorkspaceTab = 'jobs' | 'gantt' | 'terminal' | 'report';
+type WorkspaceTab = 'jobs' | 'gantt' | 'terminal' | 'report' | 'plagiarism';
 type MenuKey = 'file' | 'edit' | 'view' | 'tools' | 'help';
 type NotificationTone = 'info' | 'success' | 'warning';
 
@@ -114,6 +126,13 @@ export default function App() {
   });
   const videoIframeRef = useRef<HTMLIFrameElement | null>(null);
   const pendingAutoEdfVideoRef = useRef<Record<string, unknown> | null>(null);
+
+  // Share Report & 3-Engine Plagiarism / AI Detection State
+  const [shareModalOpen, setShareModalOpen] = useState<boolean>(false);
+  const [plagiarismData, setPlagiarismData] = useState<UnifiedPlagiarismResponse | null>(null);
+  const [plagiarismAnalyzing, setPlagiarismAnalyzing] = useState<boolean>(false);
+  const [plagiarismError, setPlagiarismError] = useState<string | null>(null);
+  const [detectorSubView, setDetectorSubView] = useState<DetectorSubView>('unified');
 
   const showNotification = useCallback((message: string, tone: NotificationTone = 'info') => {
     setNotification({ message, tone });
@@ -340,6 +359,166 @@ export default function App() {
       // ignore transient error
     }
   };
+
+  const handleRunPlagiarism = useCallback(
+    async (
+      engines: DetectorEngineId[],
+      customText?: string,
+      nextSubView?: DetectorSubView
+    ) => {
+      if (nextSubView) {
+        setDetectorSubView(nextSubView);
+      }
+      setActiveTab('plagiarism');
+      setShareModalOpen(false);
+      setPlagiarismAnalyzing(true);
+      setPlagiarismError(null);
+
+      try {
+        const res = await fetch('/api/plagiarism/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ engines, customText }),
+        });
+        const data = (await res.json()) as UnifiedPlagiarismResponse & { error?: string };
+        if (!res.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+
+        setPlagiarismData((prev) => {
+          // If scanning the same PDF report with a subset of engines, merge cleanly with existing engine results
+          if (
+            prev &&
+            !customText &&
+            prev.sourceLabel === data.sourceLabel &&
+            data.engines.length < 3
+          ) {
+            const incomingIds = new Set(data.engines.map((e) => e.engine));
+            const mergedEngines = [
+              ...prev.engines.filter((e) => !incomingIds.has(e.engine)),
+              ...data.engines,
+            ];
+            const engineOrder: DetectorEngineId[] = ['intenta', 'zerogpt', 'getsolved'];
+            mergedEngines.sort(
+              (a, b) => engineOrder.indexOf(a.engine) - engineOrder.indexOf(b.engine)
+            );
+
+            const bySentence = new Map<
+              number,
+              {
+                sentenceId: number;
+                page: number;
+                quote: string;
+                maxScore: number;
+                detections: FlaggedQuoteItem[];
+              }
+            >();
+            for (const eng of mergedEngines) {
+              for (const fq of eng.flaggedQuotes) {
+                const existing = bySentence.get(fq.sentenceId);
+                if (!existing) {
+                  bySentence.set(fq.sentenceId, {
+                    sentenceId: fq.sentenceId,
+                    page: fq.page,
+                    quote: fq.quote,
+                    maxScore: fq.score,
+                    detections: [fq],
+                  });
+                } else {
+                  existing.detections.push(fq);
+                  existing.maxScore = Math.max(existing.maxScore, fq.score);
+                }
+              }
+            }
+
+            return {
+              ...data,
+              engines: mergedEngines,
+              mergedQuotes: Array.from(bySentence.values()).sort(
+                (a, b) => b.maxScore - a.maxScore || a.sentenceId - b.sentenceId
+              ),
+            };
+          }
+          return data;
+        });
+
+        showNotification(
+          lang === 'ar'
+            ? `اكتمل فحص الاقتباس والانتحال (${engines.join(' / ')}) من النص الفعلي للتقرير.`
+            : `Completed plagiarism & pattern scan (${engines.join(' / ')}) on extracted report text.`,
+          'success'
+        );
+      } catch (err: any) {
+        const msg = err?.message || 'Plagiarism analysis failed';
+        setPlagiarismError(msg);
+        showNotification(msg, 'warning');
+      } finally {
+        setPlagiarismAnalyzing(false);
+      }
+    },
+    [lang, showNotification]
+  );
+
+  const whatsappShareUrl = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const pdfLink = `${origin}/api/output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf`;
+    const missedBefore = runData?.attempt1.missed.length ?? 6;
+    const missedAfter = runData?.solution.missed.length ?? 0;
+    const msg =
+      lang === 'ar'
+        ? `تقرير مشروع جدولة المهام بالزمن الحقيقي (EDF على 3 معالجات)\n• عدد المهام: ${jobsDraft.length} مهام\n• الإخفاق قبل الحل: ${missedBefore} مهام | بعد الحل: ${missedAfter} إخفاق\n• رابط التقرير PDF (7 صفحات):\n${pdfLink}`
+        : `EDF Real-Time Scheduling (3 CPUs) — 7-Page PDF Report\n• Jobs: ${jobsDraft.length}\n• Before fix: ${missedBefore} missed | After solution: ${missedAfter} missed\n• PDF link:\n${pdfLink}`;
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  }, [jobsDraft.length, lang, runData]);
+
+  const handleShareWhatsAppFile = useCallback(async () => {
+    const pdfUrl = '/api/output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf';
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        const resp = await fetch(pdfUrl);
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const file = new File([blob], 'EDF_Real_Time_Scheduling_3CPUs_Report.pdf', {
+            type: 'application/pdf',
+          });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: 'EDF Real-Time Scheduling (3 CPUs) — Report PDF',
+              text:
+                lang === 'ar'
+                  ? 'تقرير مشروع EDF النهائي (7 صفحات)'
+                  : 'Final EDF Real-Time Scheduling 7-page PDF Report',
+              files: [file],
+            });
+            showNotification(
+              lang === 'ar'
+                ? 'تمت مشاركة ملف التقرير PDF عبر نظام المشاركة.'
+                : 'Shared PDF report file successfully.',
+              'success'
+            );
+            return;
+          }
+        }
+        await navigator.share({
+          title: 'EDF Real-Time Scheduling (3 CPUs) — Report PDF',
+          text:
+            lang === 'ar'
+              ? 'رابط تقرير مشروع EDF النهائي (7 صفحات):'
+              : 'Link to EDF Real-Time Scheduling 7-page PDF Report:',
+          url: window.location.origin + pdfUrl,
+        });
+        return;
+      }
+      showNotification(
+        lang === 'ar'
+          ? 'استخدم زر "فتح واتساب ويب / التطبيق" للمشاركة المباشرة مع جهات الاتصال.'
+          : 'Use the "Open WhatsApp" link button to share directly with your contacts.',
+        'info'
+      );
+    } catch {
+      // User dismissed native share dialog or share unavailable
+    }
+  }, [lang, showNotification]);
 
   const restoreOrFocusWindow = () => {
     setIsClosed(false);
@@ -662,8 +841,19 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? 'فتح تقرير PDF (8 صفحات)' : 'Open 8-Page PDF Report'}</span>
+                      <span>{isAr ? 'فتح تقرير PDF (7 صفحات)' : 'Open 7-Page PDF Report'}</span>
                       <span className="text-[11px] text-edf-accent font-semibold">PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShareModalOpen(true);
+                        setOpenMenu(null);
+                      }}
+                      className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
+                    >
+                      <span>{isAr ? 'مشاركة وفحص التقرير (3 محركات)' : 'Share & Check Plagiarism'}</span>
+                      <span className="text-[11px] text-indigo-700 font-semibold">Share</span>
                     </button>
                     <div className="my-1 border-t border-slate-200" />
                     <button
@@ -781,8 +971,19 @@ export default function App() {
                       }}
                       className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isAr ? '4. التقرير PDF (8 صفحات)' : '4. Final 8-Page PDF Report'}</span>
+                      <span>{isAr ? '4. التقرير PDF (7 صفحات)' : '4. Final 7-Page PDF Report'}</span>
                       <span className="text-[11px] text-edf-accent font-semibold">4</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('plagiarism');
+                        setOpenMenu(null);
+                      }}
+                      className="w-full px-3 py-1.5 text-start hover:bg-edf-surface flex items-center justify-between cursor-pointer"
+                    >
+                      <span>{isAr ? '5. كشف الاقتباس والانتحال' : '5. Plagiarism & AI Check'}</span>
+                      <span className="text-[11px] text-indigo-700 font-semibold">5</span>
                     </button>
                     <div className="my-1 border-t border-slate-200" />
                     <button
@@ -885,8 +1086,8 @@ export default function App() {
                       onClick={() => {
                         showNotification(
                           isAr
-                            ? 'مشروع نظم التشغيل: جدولة 10 مهام زمن حقيقي بخوارزمية EDF على 3 معالجات متماثلة مع توليد g_1.png و g_2.png وتقرير PDF من 8 صفحات (بما في ذلك صفحة الغلاف).'
-                            : 'OS Mini Project: Real-time EDF scheduling for 10 jobs on 3 identical CPUs with real Python execution, PNG charts, and 8-page PDF deliverable (including cover page).',
+                            ? 'مشروع نظم التشغيل: جدولة 10 مهام زمن حقيقي بخوارزمية EDF على 3 معالجات متماثلة مع توليد g_1.png و g_2.png وتقرير PDF من 7 صفحات (بما في ذلك صفحة الغلاف).'
+                            : 'OS Mini Project: Real-time EDF scheduling for 10 jobs on 3 identical CPUs with real Python execution, PNG charts, and 7-page PDF deliverable (including cover page).',
                           'info'
                         );
                         setOpenMenu(null);
@@ -902,7 +1103,7 @@ export default function App() {
                         showNotification(
                           isAr
                             ? 'يمكنك تعديل قيم r و p و d أو استراتيجية الحل ثم الضغط على تشغيل الجدولة لتحديث المخططات وتقرير PDF فوراً.'
-                            : 'Edit r/p/d values or switch the solution strategy, then click Run to regenerate all charts and the 8-page PDF.',
+                            : 'Edit r/p/d values or switch the solution strategy, then click Run to regenerate all charts and the 7-page PDF.',
                           'info'
                         );
                         setOpenMenu(null);
@@ -1110,7 +1311,8 @@ export default function App() {
                               { key: 'jobs' as WorkspaceTab, ar: '1. المسألة والإثبات والحل', en: '1. Jobs, Proof & Solution' },
                               { key: 'gantt' as WorkspaceTab, ar: '2. مخططات جانت والتحقق', en: '2. Gantt & Verification' },
                               { key: 'terminal' as WorkspaceTab, ar: '3. الطرفية والملفات', en: '3. Terminal & Files' },
-                              { key: 'report' as WorkspaceTab, ar: '4. التقرير PDF (8 صفحات)', en: '4. 8-Page PDF Report' },
+                              { key: 'report' as WorkspaceTab, ar: '4. التقرير PDF (7 صفحات)', en: '4. 7-Page PDF Report' },
+                              { key: 'plagiarism' as WorkspaceTab, ar: '5. كشف الاقتباس (3 وظائف)', en: '5. Plagiarism (3 Engines)' },
                             ].map((item) => {
                               const active = activeTab === item.key;
                               return (
@@ -1279,6 +1481,21 @@ export default function App() {
                   >
                     <FileText className="w-4 h-4 text-red-700" />
                     <span>{isAr ? '4. التقرير النهائي (PDF)' : '4. Final PDF Report'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'plagiarism'}
+                    onClick={() => setActiveTab('plagiarism')}
+                    className={`px-3.5 py-2 rounded-t-lg text-xs sm:text-[13px] flex items-center gap-2 shrink-0 cursor-pointer transition ${
+                      activeTab === 'plagiarism'
+                        ? 'font-semibold bg-white text-edf-navy border-t border-x border-edf-border -mb-px'
+                        : 'font-medium text-edf-muted hover:text-edf-text hover:bg-white/60'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4 text-indigo-700" />
+                    <span>{isAr ? '5. كشف الاقتباس (Intenta / ZeroGPT / Getsolved)' : '5. Plagiarism & AI Check'}</span>
                   </button>
                 </div>
 
@@ -1767,14 +1984,14 @@ export default function App() {
                           <p className="text-[11px] text-edf-muted mt-0.5 font-mono-tabular">
                             {pdfArtifact
                               ? isAr
-                                ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 8 صفحات (الغلاف، المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، التتبع، إعادة الجدولة + g_2، الملخص التنفيذي ص7-ص8)`
-                                : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 8 pages (Cover Page, Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Step Trace, Reschedule + g_2, Executive Summary p.7-p.8)`
+                                ? `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 7 صفحات (الغلاف، المسألة والإثبات، المحاولة 1 + g_1، الحل والمقارنة، التتبع، إعادة الجدولة + g_2، الملخص التنفيذي ص7)`
+                                : `output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf · ${pdfArtifact.sizeHuman} · 7 pages (Cover Page, Problem & Proof, Attempt 1 + g_1, Solution & Comparison, Step Trace, Reschedule + g_2, Executive Summary p.7)`
                               : 'output/EDF_Real_Time_Scheduling_3CPUs_Report.pdf'}
                           </p>
                         </div>
 
                         {pdfArtifact && (
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <a
                               href={pdfArtifact.url}
                               target="_blank"
@@ -1795,6 +2012,14 @@ export default function App() {
                                   : 'Download EDF_Real_Time_Scheduling_3CPUs_Report.pdf'}
                               </span>
                             </a>
+                            <button
+                              type="button"
+                              onClick={() => setShareModalOpen(true)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                            >
+                              <Share2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>{isAr ? 'مشاركة التقرير' : 'Share Report'}</span>
+                            </button>
                           </div>
                         )}
                       </div>
@@ -1815,6 +2040,25 @@ export default function App() {
                         )}
                       </div>
                     </div>
+                  )}
+
+                  {/* محتوى التبويب 5: وظائف كشف الاقتباس والانتحال الثلاث (Intenta, ZeroGPT, Getsolved) */}
+                  {activeTab === 'plagiarism' && (
+                    <PlagiarismSuite
+                      lang={lang}
+                      reportData={plagiarismData}
+                      analyzing={plagiarismAnalyzing}
+                      analyzeError={plagiarismError}
+                      activeView={detectorSubView}
+                      onChangeView={setDetectorSubView}
+                      onRunEngines={(engines, customText) =>
+                        handleRunPlagiarism(
+                          engines,
+                          customText,
+                          engines.length === 3 ? 'unified' : engines[0]
+                        )
+                      }
+                    />
                   )}
                 </div>
               </div>
@@ -2053,6 +2297,176 @@ export default function App() {
             : 'Operating Systems Workbench — EDF Real-Time Scheduling (3 CPUs)'}
         </div>
       </div>
+
+      {/* نافذة مشاركة التقرير: واتساب + فحص فردي + فحص موحد بالثلاث وظائف */}
+      {shareModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isAr ? 'مشاركة التقرير والتحقق من الاقتباس' : 'Share Report & Verify Plagiarism'}
+          onClick={() => setShareModalOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden animate-in fade-in"
+          >
+            <div className="bg-gradient-to-r from-[#0f2942] via-[#1d4e89] to-indigo-700 text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Share2 className="w-5 h-5 text-sky-200" />
+                <div>
+                  <h3 className="text-sm font-bold">
+                    {isAr ? 'مشاركة التقرير PDF والمتابعة' : 'Share PDF Report & Verify'}
+                  </h3>
+                  <p className="text-[11px] text-sky-100/90 font-mono-tabular">
+                    EDF_Real_Time_Scheduling_3CPUs_Report.pdf ({pdfArtifact?.sizeHuman || '7 pages'})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(false)}
+                className="w-7 h-7 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer transition"
+                aria-label={isAr ? 'إغلاق' : 'Close'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+              {/* 1. المشاركة عبر جهات الواتساب */}
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <MessageCircle className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <div className="text-xs sm:text-sm font-bold text-emerald-950">
+                        {isAr ? 'مشاركة إلى جهات الواتساب (WhatsApp)' : 'Share to WhatsApp Contacts'}
+                      </div>
+                      <p className="text-[11px] text-emerald-800">
+                        {isAr
+                          ? 'إرسال التقرير مباشرة لجهات الاتصال أو مشاركة ملف الـ PDF المرفق.'
+                          : 'Send the report directly to WhatsApp contacts or attach the PDF via Web Share.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'إرسال عبر واتساب (جهات الاتصال)' : 'Send via WhatsApp'}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleShareWhatsAppFile}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold transition cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'مشاركة ملف PDF كمرفق' : 'Share PDF File Attachment'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. مشاركة إلى الثلاث وظائف معاً (الواجهة الموحدة) */}
+              <div className="rounded-xl border-2 border-indigo-300 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <DetectorEngineIcon engine="intenta" size="sm" />
+                      <DetectorEngineIcon engine="zerogpt" size="sm" />
+                      <DetectorEngineIcon engine="getsolved" size="sm" />
+                      <h4 className="text-xs sm:text-sm font-bold text-edf-navy">
+                        {isAr
+                          ? 'مشاركة التقرير وفحصه في الثلاث وظائف معاً'
+                          : 'Share & Verify in All 3 Engines Together'}
+                      </h4>
+                    </div>
+                    <p className="text-[11px] text-edf-muted">
+                      {isAr
+                        ? 'فحص شامل وموحد لملف PDF في Intenta و ZeroGPT و Getsolved مع عرض النتيجة وأيقونة الوظيفة تحت كل نسبة وكل اقتباس.'
+                        : 'Unified verification across Intenta, ZeroGPT, and Getsolved with each detector icon displayed under its percentage and flagged quotes.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRunPlagiarism(['intenta', 'zerogpt', 'getsolved'], undefined, 'unified')}
+                  className="w-full py-2.5 px-4 rounded-lg bg-edf-blue hover:bg-edf-navy text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>
+                    {isAr
+                      ? 'متابعة وتحقق في الثلاث وظائف معاً (النتيجة الموحدة)'
+                      : 'Follow Up & Verify in All 3 Detectors (Unified View)'}
+                  </span>
+                </button>
+              </div>
+
+              {/* 3. مشاركة إلى أي وظيفة واحدة منفردة */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-edf-navy">
+                  {isAr
+                    ? 'أو مشاركة التقرير ومتابعة الفحص في وظيفة محددة:'
+                    : 'Or share and verify inside a single detector:'}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {(
+                    [
+                      {
+                        id: 'intenta' as DetectorEngineId,
+                        title: 'Intenta',
+                        descAr: 'كشف الاقتباس الشبكي والأسلوب',
+                        descEn: 'Web overlap & stylometry',
+                      },
+                      {
+                        id: 'zerogpt' as DetectorEngineId,
+                        title: 'ZeroGPT',
+                        descAr: 'DeepAnalyse™ (Perplexity)',
+                        descEn: 'DeepAnalyse™ perplexity scan',
+                      },
+                      {
+                        id: 'getsolved' as DetectorEngineId,
+                        title: 'Getsolved',
+                        descAr: 'تقييم الجمل والاقتباس',
+                        descEn: 'Sentence rubric & overlap',
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleRunPlagiarism([item.id], undefined, item.id)}
+                      className="text-start rounded-xl border border-slate-200 hover:border-edf-blue hover:bg-sky-50/50 p-3 flex flex-col justify-between gap-2.5 transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        <DetectorEngineIcon engine={item.id} size="md" />
+                        <div>
+                          <div className="text-xs font-bold text-edf-navy">{item.title}</div>
+                          <div className="text-[10.5px] text-edf-muted">
+                            {isAr ? item.descAr : item.descEn}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-[11px] font-semibold text-edf-blue flex items-center justify-between border-t border-slate-100 pt-2">
+                        <span>{isAr ? 'مشاركة ومتابعة التحقق' : 'Share & Verify'}</span>
+                        <span>←</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

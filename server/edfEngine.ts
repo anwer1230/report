@@ -276,8 +276,6 @@ function buildGanttSvg(
   }
 
   const isOk = meta.missedCount === 0;
-  const badgeW = 295;
-  const badgeX = width - padRight - badgeW;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
@@ -297,8 +295,7 @@ function buildGanttSvg(
   <!-- Legend & Result Badge -->
   <line x1="${padLeft}" y1="${height - 19}" x2="${padLeft + 26}" y2="${height - 19}" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="5,3" />
   <text x="${padLeft + 34}" y="${height - 15}" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="#334155">Deadlines (d)</text>
-  <rect x="${badgeX}" y="${height - 32}" width="${badgeW}" height="24" rx="4" fill="${isOk ? '#d1fae5' : '#fee2e2'}" stroke="${isOk ? '#059669' : '#dc2626'}" stroke-width="1" />
-  <text x="${badgeX + badgeW / 2}" y="${height - 16}" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-size="11" font-weight="bold" fill="${isOk ? '#065f46' : '#991b1b'}">${isOk ? `SUCCESS — ${meta.jobCount}/${meta.jobCount} jobs OK` : `EDF FAILED — ${meta.missedCount} job(s) missed`}</text>
+  <text x="${width - padRight}" y="${height - 15}" text-anchor="end" font-family="DejaVu Sans, sans-serif" font-size="11.5" font-weight="bold" fill="${isOk ? '#15803d' : '#b91c1c'}">${isOk ? `Result: SUCCESS — All ${meta.jobCount} jobs met deadlines` : `Result: EDF FAILED — ${meta.missedCount} job(s) missed deadline`}</text>
 </svg>`;
 }
 
@@ -365,7 +362,6 @@ function buildDispatchScreenshotSvg(
   <circle cx="22" cy="14" r="5" fill="#6366f1" />
   <circle cx="40" cy="14" r="5" fill="#38bdf8" />
   <circle cx="58" cy="14" r="5" fill="#10b981" />
-  <text x="${width - 20}" y="18" text-anchor="end" font-family="DejaVu Sans Mono, monospace" font-size="10.5" fill="#94a3b8">python3 main.py</text>
 
   ${cpuLines.join('\n  ')}
   <line x1="24" y1="${chkStartY - 16}" x2="${width - 24}" y2="${chkStartY - 16}" stroke="#1e293b" stroke-width="1" />
@@ -703,7 +699,7 @@ async function buildRedesignedCoverPdf(coverOutPath: string): Promise<boolean> {
       cy += placeCenter(courseLbl, cy, 460, 1.0) + 6;
       cy += placeCenter(courseAr, cy, 460, 1.08) + 7;
       cDoc.font(dejaVuBold).fontSize(10.5).fillColor('#B48327')
-        .text('Operating Systems  |  Mini Project', 44, cy, { width: W - 88, align: 'center' });
+        .text('Operating Systems (Project)', 44, cy, { width: W - 88, align: 'center' });
       cy += 24;
 
       // Emerald & Gold Title Band (flat editorial panel, zero blue gradients/pills)
@@ -730,7 +726,7 @@ async function buildRedesignedCoverPdf(coverOutPath: string): Promise<boolean> {
         });
       py += 24;
       cDoc.font(dejaVu).fontSize(8.7).fillColor('#44403C')
-        .text('Non-Preemptive Policy (First Free CPU)  •  10 Real-Time Tasks  •  Deadline Relaxation', panelX + 18, py, {
+        .text('Policy: Non-Preemptive (First Available CPU)  •  10 Real-Time Jobs  •  Deadline Relaxation Analysis', panelX + 18, py, {
           width: panelW - 36,
           align: 'center',
         });
@@ -906,132 +902,153 @@ async function generatePdfReport(
       result.attempt1.schedule['1']?.[2]?.[2] === 'j6';
 
     // =========================================================================
-    // PAGE 2 (Body 1): Intro, Input Data Table, & Why Run 1 Fail
+    // PAGE 2 (Body 1): Problem Description, Input Job Set, & Mathematical Proof
     // =========================================================================
-    let y = 30;
-    doc.font('DejaVu').fontSize(13).fillColor('#0F172A')
-      .text('OS Project - EDF 3 Cpu', x0, y, { width: pageW });
+    let y = 28;
+    doc.font('DejaVuBold').fontSize(13.2).fillColor('#0F172A')
+      .text('Operating Systems — Project', x0, y, { width: pageW });
     y += 18;
-    doc.font('DejaVu').fontSize(9.0).fillColor('#475569')
+    doc.font('DejaVu').fontSize(10.0).fillColor('#1E293B')
+      .text('Scheduling Real-Time Jobs with Earliest-Deadline First (EDF)', x0, y, { width: pageW });
+    y += 14;
+    doc.font('DejaVu').fontSize(8.8).fillColor('#475569')
       .text(
-        `${result.baseCpus} cpu | ${result.jobs.length} task | ${result.mode === 'non_preemptive' ? 'non preemptive' : result.mode}`,
+        `Policy: ${result.mode} (First Available CPU) | CPUs: ${result.baseCpus} Identical | Jobs: ${result.jobs.length}`,
         x0,
         y,
         { width: pageW }
       );
     y += 18;
 
-    if (isRelaxDefault) {
-      y = drawPlainHeading(y, '1. intro', 11.2);
-      y = drawParagraph(
-        y,
-        'run 1 fail: 6 job miss (j2 j3 j5 j6 j8 j9), 4 ok (j1 j4 j7 j10) on 3 cpu, makespan 28.\n' +
-        '10 task (j1..j10) on 3 cpu, edf non preemptive: free cpu pick lowest d, start no stop till end (r arrive, p burst, d deadlin, start>=r finish<=d).',
-        9.1,
-        3.1
-      );
+    y = drawPlainHeading(y, '1. Problem Description & Scheduling Rules', 11.0);
+    y = drawParagraph(
+      y,
+      `We consider a set of ${result.jobs.length} real-time jobs required to be scheduled on ${result.baseCpus} identical ` +
+      `CPUs using Earliest-Deadline First (EDF), where each ready job is assigned to the first available CPU (${result.mode}). ` +
+      `Each job is characterized by release date (r), processing time (p), and deadline (d). A schedule is valid if every job ` +
+      `begins at or after r and finishes on or before d.`,
+      9.0,
+      3.0
+    );
 
-      y = drawPlainHeading(y, '2. input data', 11.0);
-      y = drawParagraph(
-        y,
-        'total work sum(p)=71 > 3*20=60 cap (short 11 unit), j5 r=6 p=9 d=10 -> gap 4 < 9 fail solo (6+9=15 > 10), [0..20] demand 71 > 60.',
-        9.4,
-        3.2
-      );
-    } else {
-      y = drawPlainHeading(y, '1. intro', 11.2);
-      y = drawParagraph(
-        y,
-        `run edf (${result.mode}) on ${result.baseCpus} cpu for ${result.jobs.length} task. start>=r finish<=d. sum(p)=${result.feasibility.totalWork} vs cap=${result.feasibility.totalCapacity}.`,
-        9.2,
-        3.1
-      );
-    }
+    y = drawPlainHeading(y, '2. Input Job Set (Exact Problem Parameters)', 11.0);
 
     const jobRows: Array<Array<string | number>> = result.jobs.map((j) => {
       const win = j.d - j.r;
       const lax = win - j.p;
-      let note = 'ok';
-      if (lax < 0) note = 'gap<p';
-      else if (j.name === 'j6') note = 'tight';
-      else if (j.name === 'j10') note = 'big';
-      else if (lax <= 1) note = 'tight';
-      return [j.name, j.r, j.p, j.d, win, lax, note];
+      return [j.name, j.r, j.p, j.d, win, lax];
     });
     jobRows.push([
-      'sum',
-      `min=${Math.min(...result.jobs.map((j) => j.r))}`,
-      `sum=${result.feasibility.totalWork}`,
-      `max=${result.feasibility.maxDeadline}`,
-      `cap=${result.feasibility.totalCapacity}`,
-      `short=${result.feasibility.capacityDeficit}`,
-      'overload',
+      'Total / Max',
+      `min = ${Math.min(...result.jobs.map((j) => j.r))}`,
+      `Sum(p) = ${result.feasibility.totalWork}`,
+      `max(d) = ${result.feasibility.maxDeadline}`,
+      `Cap = ${result.feasibility.totalCapacity}`,
+      `Deficit = ${result.feasibility.capacityDeficit}`,
     ]);
 
     y = drawPdfTable(
       doc,
-      ['Task', 'r', 'p', 'd', 'gap', 'Laxity', 'Notes'],
+      ['Job', 'Release (r)', 'Burst (p)', 'Deadline (d)', 'Window (d - r)', 'Slack (d - r - p)'],
       jobRows,
-      [58, 60, 56, 60, 68, 56, pageW - 358],
+      [68, 84, 84, 84, 96, pageW - 416],
       x0,
       y,
       '#334155',
       -1,
       {
-        rowH: 17.8,
+        rowH: 17.5,
         headerFontSize: 8.6,
         cellFontSize: 8.6,
         boldCells: false,
         altRowBg: '#F8FAFC',
         borderColor: '#CBD5E1',
-        leftAlignCols: [6],
         highlightLastRow: true,
         lastRowBg: '#F1F5F9',
       }
     );
 
     y += 8;
-    y = drawPlainHeading(y, '3. why fail', 11.2);
+    y = drawPlainHeading(y, `3. Why Original EDF Fails on ${result.baseCpus} CPUs (Mathematical Proof)`, 11.0);
 
-    if (isRelaxDefault) {
+    if (isRelaxDefault && result.baseCpus === 3 && result.jobs.length === 10) {
       y = drawParagraph(
         y,
-        'j5 r=6 p=9 d=10 -> d-r=4 < 9 FAIL solo; sum(p)=71 > 3*20=60 defecit 11 FAIL; [0..20] (j1..j10) demand=71 > 60 FAIL.\n' +
-        'cpu lock hit j6: t=0 cpu 1 j1 0-10 cpu 2 j10 0-1 (cpu 3 free), t=1 cpu 2 j7 1-6 cpu 3 j4 1-8 -> all 3 cpu busy no stop; cpu 2 free first t=6, cpu 3 free t=8, cpu 1 free last t=10; j6 r=2 p=2 d=5 wait till 6 finish 8 > 5 FAIL.',
-        9.0,
-        3.2
+        '• Individual Feasibility Violation: j5 (r=6, p=9, d=10 -> window=4 < p=9). Even on a dedicated CPU, r + p > d.',
+        8.9,
+        2.8
+      );
+      y = drawParagraph(
+        y,
+        '• Aggregate Processor Capacity Deficit: Total work Sum(p) = 71 units, whereas 3 CPUs up to max(d) = 20 provide at most 3 x 20 = 60 CPU-units (deficit = 11 units).',
+        8.9,
+        2.8
+      );
+      y = drawParagraph(
+        y,
+        '• Interval Overload [0, 20]: Jobs (j1, j2, j3, j4, j5, j6, j7, j8, j9, j10) demand 71 units > 60 available CPU-units.',
+        8.9,
+        2.8
+      );
+      y = drawParagraph(
+        y,
+        '• Non-Preemptive Blocking Effect: At t = 1, all 3 CPUs become occupied until t >= 6, forcing tight-deadline jobs (such as j6 with r=2, p=2, d=5) to wait past their deadlines.',
+        8.9,
+        2.8
       );
     } else {
-      const failTextParts: string[] = [];
       if (result.feasibility.individuallyInfeasible.length > 0) {
         for (const x of result.feasibility.individuallyInfeasible) {
-          failTextParts.push(`${x.name} r=${x.r} p=${x.p} d=${x.d} -> gap ${x.window} < ${x.p} FAIL.`);
+          y = drawParagraph(
+            y,
+            `• Individual Feasibility Violation: ${x.name} (r=${x.r}, p=${x.p}, d=${x.d} -> window=${x.window} < p=${x.p}). Even on a dedicated CPU, r + p > d.`,
+            8.9,
+            2.8
+          );
         }
       }
-      failTextParts.push(`sum(p)=${result.feasibility.totalWork} > ${result.feasibility.totalCapacity} defecit ${result.feasibility.capacityDeficit} FAIL.`);
+      y = drawParagraph(
+        y,
+        `• Aggregate Processor Capacity Deficit: Total work Sum(p) = ${result.feasibility.totalWork} units, whereas ${result.baseCpus} CPUs up to max(d) = ${result.feasibility.maxDeadline} provide at most ${result.baseCpus} x ${result.feasibility.maxDeadline} = ${result.feasibility.totalCapacity} CPU-units (deficit = ${result.feasibility.capacityDeficit} units).`,
+        8.9,
+        2.8
+      );
       if (result.feasibility.criticalWindow) {
         const cw = result.feasibility.criticalWindow;
-        failTextParts.push(`[0..${cw.windowEnd}] (${cw.jobsIncluded.join(',')}) demand=${cw.demand} > ${cw.baseCapacity} FAIL.`);
+        y = drawParagraph(
+          y,
+          `• Interval Overload [0, ${cw.windowEnd}]: Jobs (${cw.jobsIncluded.join(', ')}) demand ${cw.demand} units > ${cw.baseCapacity} available CPU-units.`,
+          8.9,
+          2.8
+        );
       }
-      failTextParts.push('non-preemptive cpu lock push tight task past d.');
-      y = drawParagraph(y, failTextParts.join(' '), 9.0, 3.2);
+      y = drawParagraph(
+        y,
+        '• Non-Preemptive Blocking Effect: Once all CPUs are occupied by non-preemptive jobs, tight-deadline jobs arriving later must wait until a CPU frees up, causing missed deadlines.',
+        8.9,
+        2.8
+      );
     }
 
     // =========================================================================
-    // PAGE 3 (Body 2): Run 1 Output, Execution Table & Gantt Chart (g_1.png)
+    // PAGE 3 (Body 2): Part 1 — EDF Execution on 3 Identical CPUs (Before Solution)
     // =========================================================================
     doc.addPage();
-    y = 30;
-    y = drawPlainHeading(y, '4. run 1 output', 11.2);
+    y = 28;
+    y = drawPlainHeading(y, `4. Part 1 — EDF Execution on ${result.baseCpus} Identical CPUs (Before Solution)`, 11.2);
     y = drawCompactMetrics(
       y,
-      `makespan ${result.attempt1.makespan} | ${result.jobs.length - result.attempt1.missed.length} ok | ${result.attempt1.missed.length} miss`
+      `Makespan = ${result.attempt1.makespan} units  |  Met = ${result.jobs.length - result.attempt1.missed.length}  |  Missed deadlines = ${result.attempt1.missed.length}`
     );
 
+    doc.font('DejaVu').fontSize(8.6).fillColor('#334155')
+      .text('Program Output — CPU Dispatch Intervals, Job Status & Result', x0, y);
+    y += 12;
+
     if (fs.existsSync(dispatch1Path)) {
-      y = ensureSpace(y, 146);
+      y = ensureSpace(y, 140);
       const dBoxY = y;
-      const dBoxH = 138;
+      const dBoxH = 132;
       doc.save();
       doc.roundedRect(x0, dBoxY, pageW, dBoxH, 3).fill('#0F172A');
       doc.rect(x0, dBoxY, pageW, dBoxH).strokeColor('#334155').lineWidth(0.8).stroke();
@@ -1045,32 +1062,31 @@ async function generatePdfReport(
       c.r,
       c.p,
       c.d,
-      c.cpu ? `CPU${c.cpu}` : '-',
+      c.cpu ? `CPU ${c.cpu}` : '-',
       c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-',
       c.completion ?? '-',
-      c.ok ? 'ok' : 'miss',
-      c.ok ? 'pass' : `+${(c.completion ?? 0) - c.d}`,
+      c.ok ? 'OK' : 'MISSED',
     ]);
     y = drawPdfTable(
       doc,
-      ['Task', 'r', 'p', 'd', 'Processor', 'span', 'end', 'status', 'Notes'],
+      ['Job', 'r', 'p', 'd', 'CPU', 'Window', 'Finish', 'Status'],
       chk1Rows,
-      [42, 34, 34, 34, 62, 68, 46, 58, pageW - 378],
+      [46, 38, 38, 38, 72, 92, 68, pageW - 392],
       x0,
       y + 2,
       '#475569',
       7,
-      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [8], rowH: 18.0 }
+      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', rowH: 17.8 }
     );
 
     if (fs.existsSync(g1Path)) {
-      const minBox = 175;
+      const minBox = 165;
       y = ensureSpace(y + 6, minBox + 18);
-      const availH = Math.min(230, maxY - y - 4);
+      const availH = Math.min(220, maxY - y - 4);
       doc.font('DejaVu').fontSize(8.6).fillColor('#334155')
-        .text('g_1.png', x0, y);
+        .text('Figure 1 — EDF Gantt Chart (Attempt 1: Before Solution)', x0, y);
       const boxY = y + 12;
-      const boxH = Math.max(152, availH - 14);
+      const boxH = Math.max(148, availH - 14);
       doc.save();
       doc.rect(x0, boxY, pageW, boxH).fill('#FFFFFF');
       doc.rect(x0, boxY, pageW, boxH).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
@@ -1080,179 +1096,139 @@ async function generatePdfReport(
     }
 
     // =========================================================================
-    // PAGE 4 (Body 3): Part 2 Fix + Option 2 + Before vs After Table
+    // PAGE 4 (Body 3): Part 2 — Proposed Solution, 5.1 Before vs. After, 5.2 Trace
     // =========================================================================
     doc.addPage();
-    y = 30;
-    y = drawPlainHeading(y, '5. part 2 how we solve problm', 11.4);
+    y = 26;
+    y = drawPlainHeading(
+      y,
+      isRelaxDefault
+        ? `5. Part 2 — Proposed Solution: Deadline Relaxation on ${result.solCpus} CPUs`
+        : `5. Part 2 — Proposed Solution: ${stratMeta.en}`,
+      11.2
+    );
 
     if (isRelaxDefault) {
       y = drawParagraph(
         y,
-        'honestly first run was a mess, 6 job miss (j2 j3 j5 j6 j8 j9), 4 ok (j1 j4 j7 j10) on 3 cpu.\n' +
-        'keep 10 job same (r, p, 3 cpu unchanged), edit d only: j6 5->8, j3 10->11, j5 10->17, j8 16->18, j2 20->26, j9 20->28. new d = finish time (laxity=0, no cushion). j1 j4 j7 j10 stay same ok first run.\n' +
-        'for optn 2 burst trim keep r, d strict on 3 cpu: cut p on heavy task (j1 10->3 j2 15->10 j4 7->5 j5 9->4 j8 8->6 j9 11->10, j3=3 j6=2 j7=5 j10=1 same) total work drop 71->49 < 60, makespan 20, 10/10 ok. or add 4th cpu. here we keep real p same.',
-        9.1,
-        3.2
-      );
-      y = drawParagraph(
-        y,
-        'run code again output clean: t=0 j1 0-10 cpu 1 j10 0-1 cpu 2, t=1 j7 1-6 cpu 2 j4 1-8 cpu 3, t=6 j6 6-8 cpu 2, ' +
-        't=8 j3 8-11 cpu 2 j5 8-17 cpu 3, t=10 j8 10-18 cpu 1, t=11 j2 11-26 cpu 2, t=17 j9 17-28 cpu 3, 0 miss.',
-        9.0,
-        3.1
+        'Primary Solution: Keep all 10 jobs and original release/burst times (r, p) unchanged on the 3 identical ' +
+        'CPUs, and relax only the infeasible deadlines to their minimal EDF-achievable bounds (j6: 5->8, j3: ' +
+        '10->11, j5: 10->17, j8: 16->18, j2: 20->26, j9: 20->28). Note: Setting each relaxed deadline equal to ' +
+        'its EDF completion time leaves zero remaining safety margin (Slack = 0) for those adjusted jobs. ' +
+        'Alternatively, increasing CPU capacity (adding a 4th CPU) or compressing job burst times also restores feasibility.',
+        8.7,
+        2.7
       );
     } else {
       y = drawSubtleNote(y, [stratMeta.detailEn]);
     }
 
     if (result.droppedJobs.length > 0) {
-      y = ensureSpace(y, 20);
-      doc.font('DejaVu').fontSize(9.2).fillColor('#991B1B')
-        .text(`dropped: ${result.droppedJobs.join(', ')}`, x0, y);
-      y += 16;
+      y = ensureSpace(y, 18);
+      doc.font('DejaVu').fontSize(8.8).fillColor('#991B1B')
+        .text(`Dropped jobs: ${result.droppedJobs.join(', ')}`, x0, y);
+      y += 14;
     }
 
-    y = drawPlainHeading(y, 'before vs after', 10.6);
+    y = drawPlainHeading(y, '5.1 Before vs. After Job Set Comparison', 10.4);
     const solMap = new Map(result.solutionJobs.map((sj) => [sj.name, sj]));
     const compRows = result.jobs.map((orig) => {
       const mod = solMap.get(orig.name);
       if (!mod) {
-        return [orig.name, orig.r, orig.p, orig.d, 'drop', 'drop', 'shed'];
+        return [orig.name, `${orig.r} -> drop`, `${orig.p} -> drop`, orig.d, 'drop', 'Shed / Deferred'];
       }
-      let addStr = '0';
-      let deltaNote = 'same';
+      let modSummary = 'Unchanged';
       if (mod.d !== orig.d) {
-        addStr = `+${mod.d - orig.d}`;
-        deltaNote = `d+${mod.d - orig.d}`;
+        modSummary = `d: ${orig.d}->${mod.d} (+${mod.d - orig.d})`;
       } else if (mod.p !== orig.p) {
-        addStr = `${mod.p - orig.p}`;
-        deltaNote = `p${mod.p - orig.p}`;
+        modSummary = `p: ${orig.p}->${mod.p} (${mod.p - orig.p})`;
       } else if (mod.r !== orig.r) {
-        addStr = `+${mod.r - orig.r}`;
-        deltaNote = `r+${mod.r - orig.r}`;
+        modSummary = `r: ${orig.r}->${mod.r} (+${mod.r - orig.r})`;
       } else if (result.solCpus !== result.baseCpus) {
-        addStr = `cpu${result.solCpus}`;
-        deltaNote = '4cpu';
+        modSummary = `CPUs: ${result.baseCpus}->${result.solCpus}`;
       }
       return [
         orig.name,
-        orig.r === mod.r ? orig.r : `${orig.r}->${mod.r}`,
-        orig.p === mod.p ? orig.p : `${orig.p}->${mod.p}`,
+        `${orig.r} -> ${mod.r}`,
+        `${orig.p} -> ${mod.p}`,
         orig.d,
         mod.d,
-        addStr,
-        deltaNote,
+        modSummary,
       ];
     });
 
     y = drawPdfTable(
       doc,
-      ['Task', 'r', 'p', 'old', 'new', 'add', 'Notes'],
+      ['Job', 'Release (r)', 'Burst (p)', 'Orig d', 'New d', 'Modification Summary'],
       compRows,
-      [52, 56, 56, 54, 54, 72, pageW - 344],
+      [44, 72, 72, 54, 54, pageW - 296],
       x0,
-      y + 2,
+      y + 1,
       '#334155',
       -1,
-      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [6], rowH: 18.8 }
+      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', rowH: 15.8, headerFontSize: 8.3, cellFontSize: 8.2 }
     );
 
-    // =========================================================================
-    // PAGE 5 (Body 4): Step-by-Step Dispatch Trace Table + Blocking Order Table
-    // =========================================================================
-    doc.addPage();
-    y = 32;
-    y = drawPlainHeading(y, 'trace after fix', 11.2);
+    y += 8;
+    y = drawPlainHeading(y, '5.2 Step-by-Step EDF Dispatch Trace (After Solution)', 10.4);
 
     if (result.solution.trace && result.solution.trace.length > 0) {
       const traceRows = result.solution.trace.slice(0, 14).map((tr) => {
         const jobMeta = solMap.get(tr.job);
         const origR = jobMeta ? jobMeta.r : tr.time;
-        const noteStr = origR === tr.time ? `t=${tr.time}` : 'wait';
+        const dispatchNote =
+          origR === tr.time
+            ? `Arrived & started immediately at t = ${tr.time}`
+            : `Ready at r = ${origR}; started at t = ${tr.time} (CPU ${tr.cpu} freed)`;
         return [
-          tr.time,
+          `t = ${tr.time}`,
           tr.job,
           origR,
           tr.deadline,
-          `CPU${tr.cpu}`,
+          `CPU ${tr.cpu}`,
           `[${tr.start}-${tr.end}]`,
-          noteStr,
-          tr.ok ? 'ok' : 'miss',
+          dispatchNote,
+          tr.ok ? 'OK' : 'MISSED',
         ];
       });
       y = drawPdfTable(
         doc,
-        ['t', 'Task', 'r', 'd', 'Processor', 'span', 'Notes', 'status'],
+        ['Start', 'Job', 'r', 'd', 'CPU', 'Interval', 'Dispatch Note', 'Status'],
         traceRows,
-        [40, 44, 34, 34, 68, 72, pageW - 344, 52],
+        [40, 32, 26, 26, 46, 54, pageW - 268, 44],
         x0,
-        y + 2,
+        y + 1,
         '#475569',
         7,
-        { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [6], rowH: 19.5 }
-      );
-    }
-
-    if (isDefaultBlockingScenario) {
-      y += 14;
-      y = drawPlainHeading(y, 'blocking order run 1', 10.8);
-      y = drawPdfTable(
-        doc,
-        ['Processor', 'busy', 'free', 'order', 'Notes'],
-        [
-          ['CPU1', 'j1 [0-10]', '10', '3rd last', 'ok'],
-          ['CPU2', 'j7 [1-6]', '6', '1st', 'j6->8>5'],
-          ['CPU3', 'j4 [1-8]', '8', '2nd', 'ok'],
-        ],
-        [68, 78, 48, 86, pageW - 280],
-        x0,
-        y + 2,
-        '#334155',
-        -1,
-        { rowH: 20, altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [4] }
+        { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [6], rowH: 15.8, headerFontSize: 8.2, cellFontSize: 8.0 }
       );
     }
 
     // =========================================================================
-    // PAGE 6 (Body 5): Run 2 Output, g_2.png + Moved Wrap-Up & Lab Note
+    // PAGE 5 (Body 4): 6. Rescheduled EDF Execution & Verification (3 CPUs)
     // =========================================================================
     doc.addPage();
     y = 28;
-    y = drawPlainHeading(y, '6. after fix output', 11.2);
-
-    if (isRelaxDefault) {
-      y = drawParagraph(
-        y,
-        `re run edf same ${result.solCpus} cpu: ${result.solutionJobs.length}/${result.solutionJobs.length} task ok, ${result.solution.missed.length} miss, makespan ${result.solution.makespan}, screen say 10 ok 0 miss.\n` +
-        `cpu1 got j1 then j8; cpu2 got j10 j7 j6 j3 j2; cpu3 got j4 j5 j9; red d line behind bar, 0 miss.`,
-        8.8,
-        2.7
-      );
-    } else {
-      y = drawParagraph(
-        y,
-        `re run edf: ${result.solutionJobs.length - result.solution.missed.length}/${result.solutionJobs.length} ok, ${result.solution.missed.length} miss, makespan ${result.solution.makespan}, ${result.solCpus} cpu.`,
-        8.8,
-        2.7
-      );
-    }
-
+    y = drawPlainHeading(y, `6. Rescheduled EDF Execution & Verification (${result.solCpus} CPUs)`, 11.2);
     y = drawCompactMetrics(
       y,
-      `${result.solCpus} cpu | makespan ${result.solution.makespan} | ${result.solutionJobs.length - result.solution.missed.length} ok | ${result.solution.missed.length} miss`
+      `Scheduled Jobs = ${result.solutionJobs.length}  |  CPUs = ${result.solCpus}  |  Makespan = ${result.solution.makespan} units  |  Missed = ${result.solution.missed.length}`
     );
 
+    doc.font('DejaVu').fontSize(8.6).fillColor('#334155')
+      .text('Program Output — CPU Dispatch Intervals, Job Status & Result', x0, y);
+    y += 12;
+
     if (fs.existsSync(dispatch2Path)) {
-      y = ensureSpace(y, 110);
+      y = ensureSpace(y, 140);
       const dBoxY = y;
-      const dBoxH = 102;
+      const dBoxH = 132;
       doc.save();
       doc.roundedRect(x0, dBoxY, pageW, dBoxH, 3).fill('#0F172A');
       doc.rect(x0, dBoxY, pageW, dBoxH).strokeColor('#334155').lineWidth(0.8).stroke();
       doc.restore();
       doc.image(dispatch2Path, x0 + 4, dBoxY + 4, { fit: [pageW - 8, dBoxH - 8], align: 'center', valign: 'center' });
-      y = dBoxY + dBoxH + 4;
+      y = dBoxY + dBoxH + 6;
     }
 
     const chk2Rows = result.solution.checks.map((c) => [
@@ -1260,29 +1236,31 @@ async function generatePdfReport(
       c.r,
       c.p,
       c.d,
-      c.cpu ? `CPU${c.cpu}` : '-',
+      c.cpu ? `CPU ${c.cpu}` : '-',
       c.start !== null && c.completion !== null ? `[${c.start}-${c.completion}]` : '-',
       c.completion ?? '-',
-      c.ok ? 'ok' : 'miss',
-      c.completion !== null && c.d === c.completion ? 'slack0' : 'pass',
+      c.ok ? 'OK' : 'MISSED',
     ]);
     y = drawPdfTable(
       doc,
-      ['Task', 'r', 'p', 'd', 'Processor', 'span', 'end', 'status', 'Notes'],
+      ['Job', 'r', 'p', 'd', 'CPU', 'Window', 'Finish', 'Status'],
       chk2Rows,
-      [42, 34, 34, 34, 62, 68, 46, 58, pageW - 378],
+      [46, 38, 38, 38, 72, 92, 68, pageW - 392],
       x0,
       y + 2,
       '#334155',
       7,
-      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [8], rowH: 15.6, headerFontSize: 8.4, cellFontSize: 8.2 }
+      { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', rowH: 17.8 }
     );
 
     if (fs.existsSync(g2Path)) {
-      const boxY = y + 14;
-      const boxH = 140;
-      doc.font('DejaVu').fontSize(8.3).fillColor('#334155')
-        .text('g_2.png', x0, y + 3);
+      const minBox = 165;
+      y = ensureSpace(y + 6, minBox + 18);
+      const availH = Math.min(220, maxY - y - 4);
+      doc.font('DejaVu').fontSize(8.6).fillColor('#334155')
+        .text('Figure 2 — EDF Gantt Chart (After Solution)', x0, y);
+      const boxY = y + 12;
+      const boxH = Math.max(148, availH - 14);
       doc.save();
       doc.rect(x0, boxY, pageW, boxH).fill('#FFFFFF');
       doc.rect(x0, boxY, pageW, boxH).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
@@ -1291,127 +1269,145 @@ async function generatePdfReport(
       y = boxY + boxH + 6;
     }
 
-    // Moved Content from old Page 7 right at the end of Page 6
-    y = drawPlainHeading(y, 'wrap up & lab note', 10.2);
-    if (isRelaxDefault) {
-      y = drawParagraph(
-        y,
-        'run 1 recap: 6 miss (j2 11-26 j3 8-11 j5 8-17 j6 6-8 j8 10-18 j9 17-28), 4 ok (j1 0-10 j4 1-8 j7 1-6 j10 0-1), makespan 28, cuz j5 4<9, 71>60 cap, cpu lock j6 6-8 > 5.\n' +
-        'optn 1 deadlin relax (j6 5->8 j3 10->11 j5 10->17 j8 16->18 j2 20->26 j9 20->28) keep r p 3 cpu same -> 10/10 ok makespan 28 slack 0; optn 2 burst trim (j1 10->3 j2 15->10 j4 7->5 j5 9->4 j8 8->6 j9 11->10, 71->49, makespan 20) or 4th cpu also ok.\n' +
-        'checked in lab: 10/10 intervals ok on g_1 and g_2.',
-        8.6,
-        2.5
-      );
-    } else {
-      y = drawParagraph(
-        y,
-        `Attempt 1: ${metNames1.length} ok, ${missedNames1.length} miss, makespan=${result.attempt1.makespan}. ` +
-        `After ${stratMeta.en}: ${result.solutionJobs.length}/${result.jobs.length} ok, makespan=${result.solution.makespan}, ${result.solCpus} cpu. checked in lab: intervals ok on g_1 and g_2.`,
-        8.6,
-        2.5
-      );
-    }
-
     // =========================================================================
-    // PAGE 7 (Body 6): Executive Summary Part 1 (Plain, Zero Decorations)
+    // PAGE 6 (Body 5): 7. Executive Summary — Part 1
     // =========================================================================
     doc.addPage();
-    y = 32;
-    doc.font('DejaVu').fontSize(12.2).fillColor('#0F172A')
-      .text('7. summary - os project', x0, y, { width: pageW });
+    y = 30;
+    doc.font('DejaVuBold').fontSize(12.2).fillColor('#0F172A')
+      .text('7. Executive Summary — Operating Systems Project', x0, y, { width: pageW });
     y += 17;
-    doc.font('DejaVu').fontSize(9.4).fillColor('#475569')
-      .text('edf real-time job run on 3 cpu', x0, y, { width: pageW });
-    y += 22;
+    doc.font('DejaVu').fontSize(9.6).fillColor('#475569')
+      .text('Real-Time Job Scheduling with Earliest-Deadline First (EDF)', x0, y, { width: pageW });
+    y += 20;
 
-    if (isRelaxDefault) {
+    y = drawPlainHeading(y, '• Problem Statement:', 10.4);
+    y = drawParagraph(
+      y,
+      `The objective is to schedule ${result.jobs.length} real-time jobs (j1 through j${result.jobs.length}) on ${result.baseCpus} identical CPUs using the ` +
+      `Earliest-Deadline First (EDF) algorithm under a ${result.mode === 'non_preemptive' ? 'non-preemptive' : result.mode} policy, assigning each ready ` +
+      `job to the first available CPU.`,
+      9.1,
+      3.2
+    );
+
+    y = drawPlainHeading(y + 2, `• Root Causes of Initial Scheduling Failure on ${result.baseCpus} CPUs:`, 10.4);
+
+    if (isRelaxDefault && result.baseCpus === 3 && result.jobs.length === 10) {
       y = drawParagraph(
         y,
-        'we had to schedule 10 real-time job (j1 to j10) on 3 same cpu using edf non preemptive, where first free cpu grab next ready job. tbh first run was total mess and we hit wall fast.',
-        9.4,
-        3.6
+        '– Individual Feasibility Violation: Job j5 (r = 6, p = 9, d = 10) is individually infeasible because its available execution window is only 4 time units (10 - 6 = 4), whereas its required processing time is 9 units (6 + 9 = 15 > 10).',
+        9.0,
+        3.1
       );
-
-      y = drawPlainHeading(y + 4, 'why run 1 broke on 3 cpu', 10.8);
       y = drawParagraph(
         y,
-        'first off j5 (r=6, p=9, d=10) fail even solo, cuz gap only 4 unit (10-6=4) and it need 9 (6+9=15 > 10). also sum of burst p for all 10 job hit 71 unit, way over 3 cpu cap over [0, 20] which is 3*20=60 cpu-unit (short 11 unit).\n\n' +
-        'on top of that cpu lock killed j6: at t=0 j1 take cpu 1 and j10 take cpu 2 while cpu 3 stay free. at t=1 j7 and j4 show up and grab cpu 2 and cpu 3 right away, so all 3 cpu locked busy. since policy is non preemptive we cant kick running job out. cpu 2 free first at t=6 (after j7 done). so j6 (r=2, p=2, d=5) stuck waiting since t=2, start at t=6 and finish at t=8, 3 unit late past d=5. other cpu free even later (cpu 3 at t=8, cpu 1 at t=10), so j6 had zero shot.',
-        9.3,
-        3.5
+        '– Aggregate Capacity Deficit: The total processing workload across all 10 jobs equals 71 units, exceeding the maximum capacity of 3 CPUs over the interval [0, 20], which is 3 × 20 = 60 CPU-units (a deficit of 11 units).',
+        9.0,
+        3.1
+      );
+      y = drawParagraph(
+        y,
+        '– Non-Preemptive Blocking Effect: At t = 0, jobs j1 and j10 occupy CPU 1 and CPU 2 respectively, while CPU 3 remains idle. At t = 1, jobs j7 and j4 arrive and immediately occupy CPU 2 and CPU 3, bringing all three CPUs to full occupancy. Because the policy is non-preemptive, no running job can be interrupted. The first CPU to become free is CPU 2 at t = 6 (after j7 finishes). Consequently, job j6 (r = 2, p = 2, d = 5), which has been waiting since t = 2, can only start at t = 6 and finishes at t = 8 — 3 time units after its deadline (d = 5). The other CPUs free up even later (CPU 3 at t = 8, CPU 1 at t = 10), confirming that j6 had no chance to meet its deadline under the non-preemptive EDF policy.',
+        9.0,
+        3.1
       );
 
       y = drawPdfTable(
         doc,
-        ['Processor', 'Busy', 'Free', 'Order'],
+        ['CPU', 'Occupied By', 'Free Time', 'Release Order'],
         [
-          ['CPU 1', 'j1 [0-10]', 't = 10', 'last'],
-          ['CPU 2', 'j7 [1-6]', 't = 6', 'first cpu free'],
-          ['CPU 3', 'j4 [1-8]', 't = 8', 'second'],
+          ['CPU 1', 'j1 [0-10]', 't = 10', 'Frees last'],
+          ['CPU 2', 'j7 [1-6]', 't = 6', 'First CPU to become free'],
+          ['CPU 3', 'j4 [1-8]', 't = 8', 'Frees second'],
         ],
         [95, 115, 95, pageW - 305],
         x0,
         y + 2,
         '#475569',
         -1,
-        { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', leftAlignCols: [3], rowH: 21.0 }
+        { altRowBg: '#F8FAFC', borderColor: '#CBD5E1', rowH: 20.0 }
       );
 
       y = drawParagraph(
         y + 8,
-        'j6 ready at t=2 and earliest free cpu open at t=6, so j6 run 6 to 8 > d=5, deadlin missed.',
-        9.2,
-        3.4
+        'Since j6 becomes ready at t = 2 and the earliest free CPU is only available at t = 6, j6 starts at t = 6 and finishes at t = 8 > d = 5 -> deadline missed.',
+        9.0,
+        3.1,
+        true
       );
 
-      y = drawPlainHeading(y + 6, 'attempt 1 outcome before fix', 10.6);
+      y = drawPlainHeading(y + 4, '• Attempt 1 Outcome (Before Solution):', 10.4);
       y = drawParagraph(
         y,
-        'first non preemptive edf run ended with total makespan 28 unit, running j8 during [10-18] (8 unit) on cpu 1 and finishing j9 during [17-28] on cpu 3 -> 6 missed deadlin (j2, j3, j5, j6, j8, j9) and 4 ok (j1, j4, j7, j10).',
-        9.4,
-        3.6
+        'The initial non-preemptive EDF schedule completed with a total Makespan = 28 units, executing j8 during [10–18] (8 units) on CPU 1 and finishing j9 during [17–28] on CPU 3, resulting in 6 missed deadlines (j2, j3, j5, j6, j8, j9) and 4 met deadlines (j1, j4, j7, j10).',
+        9.1,
+        3.2
       );
     } else {
+      if (result.feasibility.individuallyInfeasible.length > 0) {
+        for (const x of result.feasibility.individuallyInfeasible) {
+          y = drawParagraph(
+            y,
+            `– Individual Feasibility Violation: Job ${x.name} (r = ${x.r}, p = ${x.p}, d = ${x.d}) is individually infeasible because its available execution window is only ${x.window} time units (${x.d} - ${x.r} = ${x.window}), whereas its required processing time is ${x.p} units (${x.r} + ${x.p} = ${x.r + x.p} > ${x.d}).`,
+            9.0,
+            3.1
+          );
+        }
+      }
       y = drawParagraph(
         y,
-        `we scheduled ${result.jobs.length} task on ${result.baseCpus} same cpu with ${result.mode} edf. first free cpu grab next ready job.\n\n` +
-        `run 1 hit ${result.attempt1.missed.length} miss (${missedNames1.join(', ')}) and ${metNames1.length} ok (${metNames1.join(', ')}), makespan ${result.attempt1.makespan} unit.`,
-        9.4,
-        3.6
+        `– Aggregate Capacity Deficit: The total processing workload across all ${result.jobs.length} jobs equals ${result.feasibility.totalWork} units, compared to ${result.baseCpus} CPUs over [0, ${result.feasibility.maxDeadline}] giving ${result.baseCpus} × ${result.feasibility.maxDeadline} = ${result.feasibility.totalCapacity} CPU-units (deficit = ${result.feasibility.capacityDeficit} units).`,
+        9.0,
+        3.1
+      );
+      y = drawPlainHeading(y + 4, '• Attempt 1 Outcome (Before Solution):', 10.4);
+      y = drawParagraph(
+        y,
+        `The initial ${result.mode} EDF schedule completed with a total Makespan = ${result.attempt1.makespan} units, resulting in ${missedNames1.length} missed deadlines (${missedNames1.join(', ')}) and ${metNames1.length} met deadlines (${metNames1.join(', ')}).`,
+        9.1,
+        3.2
       );
     }
 
     // =========================================================================
-    // PAGE 8 (Body 7): Executive Summary Part 2 (Solution Options & Final Check)
+    // PAGE 7 (Body 6): Executive Summary — Part 2
     // =========================================================================
     doc.addPage();
-    y = 34;
+    y = 32;
 
     if (isRelaxDefault) {
-      y = drawPlainHeading(y, 'how we fixed it on 3 cpu', 10.8);
+      y = drawPlainHeading(y, '• Proposed Solution and Implementation (Deadline Relaxation on 3 CPUs):', 10.6);
       y = drawParagraph(
         y,
-        'optn 1 deadlin relax: we kept all 10 job plus original r and p unchanged on same 3 cpu, and only moved missed d to lowest edf finish bound (j2: 20->26, j3: 10->11, j5: 10->17, j6: 5->8, j8: 16->18, j9: 20->28). putting d right on finish time mean slack 0 for those job.\n\n' +
-        'optn 2 burst trim (keep old r, d): if we keep original r and d strict on 3 cpu and cut p on heavy task (j1: 10->3, j2: 15->10, j4: 7->5, j5: 9->4, j8: 8->6, j9: 11->10), total work drop 71 down to 49 unit and all 10/10 pass with makespan 20.',
-        9.5,
-        3.7
+        'Option 1 (Deadline Relaxation): All 10 jobs and their original release times (r) and burst times (p) are preserved on the same 3 identical CPUs, while infeasible deadlines (d) are relaxed to their minimal EDF-achievable bounds (j2: 20 → 26, j3: 10 → 11, j5: 10 → 17, j6: 5 → 8, j8: 16 → 18, j9: 20 → 28). Note that setting d equal to completion time leaves Slack = 0 for those jobs.',
+        9.3,
+        3.4
+      );
+      y = drawParagraph(
+        y,
+        'Option 2 (Burst-Time Optimization — Strict Deadlines Preserved): Keeping all original (r, d) unchanged on 3 CPUs and optimizing bottleneck burst times (j1: 10->3, j2: 15->10, j4: 7->5, j5: 9->4, j8: 8->6, j9: 11->10) lowers total workload from 71 to 49 units and achieves 10/10 met deadlines with Makespan = 20.',
+        9.3,
+        3.4
       );
 
-      y = drawPlainHeading(y + 8, 'final check', 10.6);
+      y = drawPlainHeading(y + 6, '• Final Verification & Deliverable:', 10.6);
       y = drawParagraph(
         y,
-        'thank god when we re ran edf on the fixed schedule, all 10 job ran clean across the 3 cpu with makespan 28 unit and 0 miss (100% ok), verified on our comparison table and both gantt chart g_1 and g_2.',
-        9.5,
-        3.7
+        'Re-running EDF with the modified schedule executes all 10 scheduled jobs cleanly across the 3 CPUs with Makespan = 28 units and 0 deadline violations (100% feasibility), as verified by the comparison table and the corresponding Gantt charts.',
+        9.3,
+        3.4
       );
     } else {
-      y = drawPlainHeading(y, 'how we fixed it & final check', 10.8);
+      y = drawPlainHeading(y, `• Proposed Solution and Implementation (${stratMeta.en}):`, 10.6);
+      y = drawParagraph(y, stratMeta.detailEn, 9.3, 3.4);
+
+      y = drawPlainHeading(y + 6, '• Final Verification & Deliverable:', 10.6);
       y = drawParagraph(
         y,
-        `${stratMeta.detailEn}\n\n` +
-        `re ran edf on fixed schedule: ${result.solutionJobs.length - result.solution.missed.length}/${result.solutionJobs.length} job ok across ${result.solCpus} cpu with makespan ${result.solution.makespan} unit and ${result.solution.missed.length} miss, checked on compare table and gantt g_1, g_2.`,
-        9.5,
-        3.7
+        `Re-running EDF with the modified schedule executes ${result.solutionJobs.length - result.solution.missed.length}/${result.solutionJobs.length} scheduled jobs cleanly across ${result.solCpus} CPUs with Makespan = ${result.solution.makespan} units and ${result.solution.missed.length} deadline violations, as verified by the comparison table and the corresponding Gantt charts.`,
+        9.3,
+        3.4
       );
     }
 
