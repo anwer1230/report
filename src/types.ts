@@ -124,77 +124,77 @@ export function getContrastText(hex: string): string {
   return yiq >= 145 ? '#0f172a' : '#ffffff';
 }
 
-export type DetectorEngineId = 'intenta' | 'zerogpt' | 'getsolved';
+export type DetectorId = 'zerogpt' | 'intenta' | 'getsolved';
 
-export interface ExtractedSentence {
-  id: number;
-  page: number;
-  text: string;
-  wordCount: number;
-  charCount: number;
-  isTechnicalTableLine: boolean;
-}
-
-export interface FlaggedQuoteItem {
+export interface FlaggedExcerpt {
   id: string;
-  engine: DetectorEngineId;
-  sentenceId: number;
+  detector: DetectorId;
   page: number;
-  quote: string;
+  pageLabel: string;
+  text: string;
   score: number;
-  category: 'plagiarism' | 'ai_pattern' | 'lacks_details' | 'unnatural_flow';
-  reason: string;
-  reasonAr: string;
-  tags: string[];
-  sourceUrl?: string;
-  sourceTitle?: string;
-  humanFixHint?: string;
+  reasons: string[];
+  remediationMethodAr?: string;
+  remediationMethodEn?: string;
+  proposedText?: string;
 }
 
-export interface EngineVerificationResult {
-  engine: DetectorEngineId;
-  engineName: string;
-  referenceUrl: string;
+export interface PageDetectionBreakdown {
+  page: number;
+  label: string;
+  wordCount: number;
+  score: number;
+  rawScore?: number;
+  flaggedCount: number;
+}
+
+export interface SingleDetectorResult {
+  detector: DetectorId;
+  name: string;
+  url: string;
+  ok: boolean;
+  error?: string;
+  checkedAt: string;
+  durationMs: number;
   overallScore: number;
-  plagiarismScore: number;
-  aiScore: number;
+  rawScore?: number;
   humanScore: number;
-  verdict: 'human_clean' | 'mixed_signals' | 'flagged';
-  verdictAr: string;
-  verdictEn: string;
-  analyzedSentencesCount: number;
-  flaggedSentencesCount: number;
-  metrics: {
-    perplexity: number;
-    burstiness: number;
-    lexicalDiversity: number;
-    avgSentenceLength: number;
-    concreteDetailRatio: number;
-    templatePhraseHits: number;
-    webMatchesCount: number;
-  };
-  webSources: Array<{ title: string; url: string; matchedSnippet?: string }>;
-  flaggedQuotes: FlaggedQuoteItem[];
-  methodologyNoteAr: string;
-  methodologyNoteEn: string;
-  analyzedAt: string;
+  totalWords: number;
+  aiWords?: number;
+  detectedLanguage?: string;
+  verdict: string;
+  flaggedExcerpts: FlaggedExcerpt[];
+  pageBreakdown: PageDetectionBreakdown[];
+  allSentences?: Array<{
+    page: number;
+    text: string;
+    score: number;
+    signals: string[];
+  }>;
 }
 
-export interface UnifiedPlagiarismResponse {
-  sourceLabel: string;
-  pageCount: number;
+export interface UnifiedVerificationResult {
+  sourceName: string;
+  totalPages: number;
+  analyzedPages: number;
   totalWords: number;
-  totalSentences: number;
-  engines: EngineVerificationResult[];
-  mergedQuotes: Array<{
-    sentenceId: number;
-    page: number;
-    quote: string;
-    maxScore: number;
-    detections: FlaggedQuoteItem[];
-  }>;
-  pages: Array<{ page: number; text: string }>;
-  sentences: ExtractedSentence[];
-  analyzedAt: string;
+  totalChars: number;
+  checkedAt: string;
+  durationMs: number;
+  detectors: {
+    zerogpt: SingleDetectorResult;
+    intenta: SingleDetectorResult;
+    getsolved: SingleDetectorResult;
+  };
+}
+
+export interface ApplyFixResponse {
+  success: boolean;
+  source: 'report' | 'text';
+  target: DetectorId | 'all';
+  appliedCount: number;
+  updatedText?: string;
+  result?: SingleDetectorResult;
+  unified?: UnifiedVerificationResult;
 }
 
